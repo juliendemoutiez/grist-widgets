@@ -1,7 +1,7 @@
 import './SubtasksSection.scss';
-import { useState, useEffect, useRef, useCallback } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import type React from 'react';
-import { Icon, useGrist } from '@lib';
+import { Icon } from '@lib';
 
 interface Subtask { text: string; done: boolean; }
 
@@ -14,16 +14,16 @@ function parse(raw: unknown): Subtask[] {
 }
 
 interface SubtasksSectionProps {
-  table: string;
-  col: string;
-  parentId: number;
+  /** JSON-encoded list of subtasks. */
+  value: unknown;
+  onChange: (value: string) => void;
   title?: string;
   icon?: string;
+  readOnly?: boolean;
 }
 
-export function SubtasksSection({ table, col, parentId, title = 'Sous-tâches', icon = 'checklist' }: SubtasksSectionProps) {
-  const { fetchTable, updateRecord } = useGrist();
-  const [subtasks, setSubtasks] = useState<Subtask[]>([]);
+export function SubtasksSection({ value, onChange, title = 'Sous-tâches', icon = 'checklist', readOnly }: SubtasksSectionProps) {
+  const subtasks = parse(value);
   const [newText, setNewText] = useState('');
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');
@@ -31,35 +31,21 @@ export function SubtasksSection({ table, col, parentId, title = 'Sous-tâches', 
   const [dropIndicatorIdx, setDropIndicatorIdx] = useState<number | null>(null);
   const newInputRef = useRef<HTMLInputElement>(null);
   const editInputRef = useRef<HTMLInputElement>(null);
-  const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  useEffect(() => {
-    fetchTable(table).then((t) => {
-      const idx = (t.id as number[]).indexOf(parentId);
-      if (idx === -1) return;
-      setSubtasks(parse((t[col] as unknown[])?.[idx]));
-    }).catch(() => {});
-  }, [fetchTable, table, col, parentId]);
 
   useEffect(() => {
     if (editingIdx !== null) editInputRef.current?.focus();
   }, [editingIdx]);
 
-  const save = useCallback((list: Subtask[]) => {
-    if (saveTimer.current) clearTimeout(saveTimer.current);
-    saveTimer.current = setTimeout(() => {
-      updateRecord(table, parentId, { [col]: JSON.stringify(list) }).catch(() => {});
-    }, 300);
-  }, [updateRecord, table, col, parentId]);
+  const save = (list: Subtask[]) => onChange(JSON.stringify(list));
 
   const handleToggle = (idx: number) => {
     const next = subtasks.map((t, i) => i === idx ? { ...t, done: !t.done } : t);
-    setSubtasks(next); save(next);
+    save(next);
   };
 
   const handleDelete = (idx: number) => {
     const next = subtasks.filter((_, i) => i !== idx);
-    setSubtasks(next); save(next);
+    save(next);
     if (editingIdx === idx) setEditingIdx(null);
   };
 
@@ -73,20 +59,21 @@ export function SubtasksSection({ table, col, parentId, title = 'Sous-tâches', 
     setEditingIdx(null);
     if (!text) {
       const next = subtasks.filter((_, i) => i !== idx);
-      setSubtasks(next); save(next);
+      save(next);
     } else {
       const next = subtasks.map((t, i) => i === idx ? { ...t, text } : t);
-      setSubtasks(next); save(next);
+      save(next);
     }
   };
 
-  const handleAdd = useCallback(() => {
+  const handleAdd = () => {
     const text = newText.trim();
     if (!text) return;
     const next = [...subtasks, { text, done: false }];
-    setNewText(''); setSubtasks(next); save(next);
+    setNewText('');
+    save(next);
     setTimeout(() => newInputRef.current?.focus(), 0);
-  }, [newText, subtasks, save]);
+  };
 
   const handleDragOver = (e: React.DragEvent, idx: number) => {
     e.preventDefault();
@@ -102,7 +89,7 @@ export function SubtasksSection({ table, col, parentId, title = 'Sous-tâches', 
     const [item] = list.splice(draggingIdx, 1);
     const at = dropIndicatorIdx > draggingIdx ? dropIndicatorIdx - 1 : dropIndicatorIdx;
     list.splice(at, 0, item);
-    setSubtasks(list); save(list);
+    save(list);
     setDraggingIdx(null); setDropIndicatorIdx(null);
   };
 
@@ -123,7 +110,7 @@ export function SubtasksSection({ table, col, parentId, title = 'Sous-tâches', 
             draggingIdx === idx ? 'subtasks-field__item--dragging' : '',
             dropIndicatorIdx === idx ? 'subtasks-field__item--drop-before' : '',
           ].filter(Boolean).join(' ')}
-          draggable={editingIdx !== idx}
+          draggable={!readOnly && editingIdx !== idx}
           onDragStart={(e) => { e.dataTransfer.effectAllowed = 'move'; setDraggingIdx(idx); }}
           onDragEnd={handleDragEnd}
           onDragOver={(e) => handleDragOver(e, idx)}
@@ -136,6 +123,7 @@ export function SubtasksSection({ table, col, parentId, title = 'Sous-tâches', 
             className={`subtasks-field__checkbox${task.done ? ' subtasks-field__checkbox--checked' : ''}`}
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => handleToggle(idx)}
+            disabled={readOnly}
           >
             <Icon name="check" />
           </button>
@@ -154,38 +142,42 @@ export function SubtasksSection({ table, col, parentId, title = 'Sous-tâches', 
           ) : (
             <span
               className={`subtasks-field__name${task.done ? ' subtasks-field__name--done' : ''}`}
-              onClick={() => startEdit(idx)}
+              onClick={readOnly ? undefined : () => startEdit(idx)}
             >
               {task.text}
             </span>
           )}
-          <button className="subtasks-field__delete" onMouseDown={(e) => e.preventDefault()} onClick={() => handleDelete(idx)}>
-            <Icon name="close" />
-          </button>
+          {!readOnly && (
+            <button className="subtasks-field__delete" onMouseDown={(e) => e.preventDefault()} onClick={() => handleDelete(idx)}>
+              <Icon name="close" />
+            </button>
+          )}
         </div>
       ))}
 
-      <div
-        className={`subtasks-field__add-row${dropIndicatorIdx === subtasks.length ? ' subtasks-field__add-row--drop-before' : ''}`}
-        onDragOver={(e) => { e.preventDefault(); setDropIndicatorIdx(subtasks.length); }}
-        onDrop={handleDrop}
-      >
-        <span className="subtasks-field__drag-handle-placeholder" aria-hidden="true" />
-        <span className="subtasks-field__checkbox subtasks-field__checkbox--placeholder" aria-hidden="true" />
-        <input
-          ref={newInputRef}
-          className="subtasks-field__input"
-          type="text"
-          placeholder="Ajouter une sous-tâche..."
-          value={newText}
-          onChange={(e) => setNewText(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') { e.preventDefault(); handleAdd(); }
-            if (e.key === 'Escape') setNewText('');
-          }}
-          onBlur={handleAdd}
-        />
-      </div>
+      {!readOnly && (
+        <div
+          className={`subtasks-field__add-row${dropIndicatorIdx === subtasks.length ? ' subtasks-field__add-row--drop-before' : ''}`}
+          onDragOver={(e) => { e.preventDefault(); setDropIndicatorIdx(subtasks.length); }}
+          onDrop={handleDrop}
+        >
+          <span className="subtasks-field__drag-handle-placeholder" aria-hidden="true" />
+          <span className="subtasks-field__checkbox subtasks-field__checkbox--placeholder" aria-hidden="true" />
+          <input
+            ref={newInputRef}
+            className="subtasks-field__input"
+            type="text"
+            placeholder="Ajouter une sous-tâche..."
+            value={newText}
+            onChange={(e) => setNewText(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') { e.preventDefault(); handleAdd(); }
+              if (e.key === 'Escape') setNewText('');
+            }}
+            onBlur={handleAdd}
+          />
+        </div>
+      )}
     </div>
   );
 }

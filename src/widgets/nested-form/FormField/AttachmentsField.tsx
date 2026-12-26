@@ -105,7 +105,7 @@ export function AttachmentsField({ value, onChange, onBlur, readOnly }: Attachme
               <span className="attachments__label">{m?.fileName ?? 'Fichier'}</span>
             </button>
             {!readOnly && (
-              <button type="button" className="attachments__remove" onClick={() => remove(id)} title="Retirer">
+              <button type="button" className="attachments__remove" onClick={() => remove(id)} disabled={uploading} title="Retirer">
                 <Icon name="close" />
               </button>
             )}

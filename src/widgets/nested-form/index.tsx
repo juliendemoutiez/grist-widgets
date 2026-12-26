@@ -3,6 +3,7 @@ import { useMemo } from 'react';
 import { Icon, NavigationProvider, useGrist, useNavigation, WidgetSettings } from '@lib';
 import type { NestedFormWidgetConfig, JsonScreenConfig } from '@lib';
 import { FormScreen } from './FormScreen/FormScreen';
+import type { SubFormProps } from './FormScreen/FormScreen';
 import { SectionContent } from './sections/SectionContent/SectionContent';
 
 // ── Settings ──────────────────────────────────────────────────────────────────
@@ -108,16 +109,20 @@ function ScreenRenderer({ screens }: { screens: Record<string, JsonScreenConfig>
             key={`${entry.screen}-${index}`}
             style={{ display: index === stack.length - 1 ? 'block' : 'none' }}
           >
-            <FormScreen config={formConfig} mode={screen.mode}>
+            <FormScreen
+              config={formConfig}
+              mode={screen.mode}
+              isActive={index === stack.length - 1}
+              subForm={entry.props as SubFormProps | undefined}
+            >
               {childSections.length > 0
-                ? (recordId) => (
+                ? (record) => (
                     <>
                       {childSections.map((section, i) => (
                         <SectionContent
                           key={i}
                           section={section}
-                          recordId={recordId}
-                          parentTable={screen.table}
+                          record={record}
                         />
                       ))}
                     </>

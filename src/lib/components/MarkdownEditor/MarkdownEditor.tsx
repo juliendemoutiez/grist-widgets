@@ -44,6 +44,9 @@ export function MarkdownEditor({ icon, label, value, onChange, onBlur, readOnly,
     },
   });
 
+  // useEditor only reads `editable` once. false: an update here would count as a user edit.
+  useEffect(() => { editor?.setEditable(!readOnly, false); }, [editor, readOnly]);
+
   // Sync external value changes (e.g. initial load from Grist, record switch) into the editor
   const prevValue = useRef(value);
   const prevResetToken = useRef(resetToken);

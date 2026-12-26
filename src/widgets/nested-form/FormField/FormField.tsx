@@ -4,9 +4,9 @@ import { Avatar, Icon } from '@lib';
 import { PickerSelect, DatePickerSelect, useGrist, parseRefTarget, parseRefListTarget, decodeRefList, decodeChoiceList, formatDateTime, formatDate, toDateTimeLocal, fromDateTimeLocal, parseHyperlink, getHyperlinkDisplay, applyTransform } from '@lib';
 import type { PickerOption, ColumnMeta } from '@lib';
 import { AttachmentsField } from './AttachmentsField';
+import { NumberInput } from '../fields/NumberInput';
 
 interface FormFieldProps {
-  colId: string;
   icon: string;
   label: string;
   value: unknown;
@@ -37,7 +37,7 @@ interface FormFieldProps {
   onCreateChoice?: (label: string, color?: { fillColor: string; textColor: string }) => Promise<void>;
 }
 
-export function FormRow({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
+function FormRow({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
   return (
     <div className="meta-row">
       <div className="meta-row__label">
@@ -129,7 +129,7 @@ function useRefOptions(targetTable: string | null, reloadTrigger?: number, label
 }
 
 
-export function FormField({ colId: _colId, icon, label, value, onChange, onBlur, columnMeta, addLabel, onAdd, onClickSelected, refReloadTrigger, readOnly, required, avatar, transform, refLabelCol, mailto, onCreateChoice }: FormFieldProps) {
+export function FormField({ icon, label, value, onChange, onBlur, columnMeta, addLabel, onAdd, onClickSelected, refReloadTrigger, readOnly, required, avatar, transform, refLabelCol, mailto, onCreateChoice }: FormFieldProps) {
   const rawType = columnMeta?.type ?? 'Text';
   const type = rawType.startsWith('DateTime') ? 'DateTime' : rawType;
   const refTarget = parseRefTarget(type);
@@ -345,7 +345,7 @@ export function FormField({ colId: _colId, icon, label, value, onChange, onBlur,
   }
 
   if (type === 'Int' || type === 'Numeric') {
-    const numValue = value != null && value !== 0 ? Number(value) : '';
+    const numValue = value != null && value !== '' ? Number(value) : '';
     if (readOnly) {
       return (
         <FormRow icon={icon} label={label}>
@@ -355,24 +355,7 @@ export function FormField({ colId: _colId, icon, label, value, onChange, onBlur,
     }
     return (
       <FormRow icon={icon} label={label}>
-        <input
-          type="number"
-          className="meta-row__input"
-          value={numValue}
-          style={{ width: `${Math.max(String(numValue || 'Vide').length + 2, 3)}ch` }}
-          min={0}
-          step={type === 'Int' ? 1 : undefined}
-          placeholder="Vide"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') (e.target as HTMLElement).blur();
-          }}
-          onBlur={() => onBlur?.()}
-          onChange={(e) => {
-            const v = e.target.value;
-            const num = v === '' ? 0 : (type === 'Int' ? parseInt(v, 10) : parseFloat(v));
-            onChange(num);
-          }}
-        />
+        <NumberInput value={value} onChange={onChange} onBlur={onBlur} integer={type === 'Int'} />
       </FormRow>
     );
   }

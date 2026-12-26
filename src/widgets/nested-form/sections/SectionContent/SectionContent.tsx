@@ -1,18 +1,18 @@
 import '../sections.scss';
 import { useMemo } from 'react';
-import type { SectionConfig, TimelineSectionConfig, ListSectionConfig, CommentSectionConfig } from '@lib';
+import { MarkdownEditor } from '@lib';
+import type { SectionConfig, TimelineSectionConfig, ListSectionConfig } from '@lib';
+import type { FormRecord } from '../../FormScreen/FormScreen';
 import { TimelineSection } from '../TimelineSection/TimelineSection';
 import { ListSection } from '../ListSection/ListSection';
 import { SubtasksSection } from '../SubtasksSection/SubtasksSection';
-import { CommentSection } from '../CommentSection/CommentSection';
 
 interface SectionContentProps {
   section: SectionConfig;
-  recordId: number;
-  parentTable: string;
+  record: FormRecord;
 }
 
-export function SectionContent({ section, recordId, parentTable }: SectionContentProps) {
+export function SectionContent({ section, record }: SectionContentProps) {
   const timelineConfig = useMemo(() => {
     if (section.type !== 'timeline') return null;
     const { type: _type, ...config } = section as TimelineSectionConfig;
@@ -25,18 +25,39 @@ export function SectionContent({ section, recordId, parentTable }: SectionConten
     return config;
   }, [section]);
 
+  // Rows can only point to a record that exists
   if (section.type === 'timeline' && timelineConfig) {
-    return <TimelineSection config={timelineConfig} filterId={recordId} />;
+    return record.id === null ? null : <TimelineSection config={timelineConfig} filterId={record.id} />;
   }
   if (section.type === 'list' && listConfig) {
-    return <ListSection config={listConfig} filterId={recordId} />;
+    return record.id === null ? null : <ListSection config={listConfig} filterId={record.id} />;
   }
+  // Tasks and comments are columns of the form's own record
   if (section.type === 'tasks') {
-    return <SubtasksSection table={section.table} col={section.col} parentId={recordId} title={section.title} icon={section.icon} />;
+    return (
+      <SubtasksSection
+        key={record.resetKey}
+        value={record.values[section.col]}
+        onChange={(value) => { record.edit(section.col, value); record.save(section.col); }}
+        title={section.title}
+        icon={section.icon}
+        readOnly={record.isReadOnly(section.col)}
+      />
+    );
   }
   if (section.type === 'comment') {
-    const s = section as CommentSectionConfig;
-    return <CommentSection table={parentTable} col={s.col} parentId={recordId} title={s.title} icon={s.icon} />;
+    const value = record.values[section.col];
+    return (
+      <MarkdownEditor
+        icon={section.icon}
+        label={section.title}
+        value={value != null ? String(value) : ''}
+        onChange={(text) => record.edit(section.col, text)}
+        onBlur={() => record.save(section.col)}
+        resetToken={record.resetKey}
+        readOnly={record.isReadOnly(section.col)}
+      />
+    );
   }
   return null;
 }
