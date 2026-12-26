@@ -157,7 +157,7 @@ export function PickerSelect(props: PickerSelectProps) {
         closeDropdown();
       }
     },
-    [isMulti, props],
+    [isMulti, props, closeDropdown],
   );
 
   // Determine what to show in the trigger

@@ -90,7 +90,7 @@ function SortButton({ sortMode, onSort }: { sortMode: 'manual' | 'priority' | 'n
 // ─── Main widget ──────────────────────────────────────────────────────────────
 
 export function TodoWidget() {
-  const { allRecords, updateLinkedRecord, createLinkedRecord, setCursorPos, setSelectedRows } = useGrist();
+  const { allRecords, updateLinkedRecord, updateLinkedRecords, createLinkedRecord, setCursorPos, setSelectedRows } = useGrist();
   const { records, projetChoices, projetColorMap, etiquettesChoices, initialized } = useTodoData();
 
   const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
@@ -284,7 +284,7 @@ export function TodoWidget() {
     const newList = [...withoutDragged];
     const insertIdx = insertBeforeId === null ? newList.length : newList.findIndex((r) => r.id === insertBeforeId);
     newList.splice(insertIdx === -1 ? newList.length : insertIdx, 0, dragged);
-    await Promise.all(newList.map((r, i) => updateLinkedRecord(r.id, { [ORDRE_COL]: (i + 1) * 10 })));
+    await updateLinkedRecords(newList.map((r, i) => ({ id: r.id, fields: { [ORDRE_COL]: (i + 1) * 10 } })));
   };
 
   const handleDragStart = (id: number) => setDraggingId(id);

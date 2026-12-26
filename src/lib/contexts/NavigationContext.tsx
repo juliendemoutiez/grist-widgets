@@ -13,6 +13,7 @@ interface NavigationContextValue {
 
 const NavigationContext = createContext<NavigationContextValue | null>(null);
 
+// eslint-disable-next-line react-refresh/only-export-components -- hook and provider belong together
 export function useNavigation() {
   const ctx = useContext(NavigationContext);
   if (!ctx) throw new Error('useNavigation must be used within NavigationProvider');

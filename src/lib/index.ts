@@ -19,6 +19,8 @@ export { PickerSelect } from './components/PickerSelect/PickerSelect';
 export type { PickerOption } from './components/PickerSelect/PickerSelect';
 export { DatePickerSelect } from './components/DatePickerSelect/DatePickerSelect';
 export { MarkdownEditor } from './components/MarkdownEditor/MarkdownEditor';
+export { EditorBubbleMenu } from './components/EditorBubbleMenu/EditorBubbleMenu';
+export type { BubbleMenuItem } from './components/EditorBubbleMenu/EditorBubbleMenu';
 export { WidgetSettings } from './components/WidgetSettings/WidgetSettings';
 
 // UI primitives (Radix + local)
@@ -28,6 +30,7 @@ export { resolveIcon } from './ui/icon-registry';
 export { Menu, MenuItem } from './ui/Menu';
 export { Tooltip, TooltipProvider } from './ui/Tooltip';
 export { Avatar } from './ui/Avatar';
+export { ErrorBoundary } from './ui/ErrorBoundary';
 export { Button } from './ui/Button';
 
 // Shared types

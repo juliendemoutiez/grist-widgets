@@ -23,7 +23,15 @@ export function Menu({ trigger, children, open, onOpenChange, align = 'start' }:
     <RadixMenu.Root open={open} onOpenChange={onOpenChange}>
       <RadixMenu.Trigger asChild>{trigger}</RadixMenu.Trigger>
       <RadixMenu.Portal>
-        <RadixMenu.Content className="ui-menu" align={align} sideOffset={4} collisionPadding={8}>
+        {/* React events bubble through portals: without this, choosing an item also clicks the
+            row that holds the menu. */}
+        <RadixMenu.Content
+          className="ui-menu"
+          align={align}
+          sideOffset={4}
+          collisionPadding={8}
+          onClick={(e) => e.stopPropagation()}
+        >
           {children}
         </RadixMenu.Content>
       </RadixMenu.Portal>

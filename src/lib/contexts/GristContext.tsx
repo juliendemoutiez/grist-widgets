@@ -1,11 +1,18 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import type { RowRecord, FetchedTable } from 'grist-plugin-api';
+import type { RowRecord, RecordUpdate, FetchedTable } from 'grist-plugin-api';
+import { WriteErrorNotice } from '../components/WriteErrorNotice/WriteErrorNotice';
 
 // Access the global `grist` object injected by the <script> tag.
 // The npm package is just a shim — the real API comes from the script.
 const grist = (window as unknown as { grist?: typeof import('grist-plugin-api').default }).grist;
 
+interface WriteOptions {
+  /** Do not tell the user when the write fails — for incidental state, not for their data. */
+  silent?: boolean;
+}
+
+/** Every write below rejects on failure, after GristProvider has told the user about it. */
 interface GristContextValue {
   /** The currently selected row in the widget's linked table. */
   record: RowRecord | null;
@@ -28,7 +35,9 @@ interface GristContextValue {
   /** Update fields on the currently selected record. */
   updateCurrentRecord: (fields: Record<string, unknown>) => Promise<void>;
   /** Update a record in the widget's linked table. Triggers cross-widget notifications. */
-  updateLinkedRecord: (id: number, fields: Record<string, unknown>) => Promise<void>;
+  updateLinkedRecord: (id: number, fields: Record<string, unknown>, options?: WriteOptions) => Promise<void>;
+  /** Update several records of the linked table in one action (all or nothing). All must set the same fields. */
+  updateLinkedRecords: (updates: RecordUpdate[]) => Promise<void>;
   /** Create a new record in the widget's linked table, returns the new row id. */
   createLinkedRecord: (fields: Record<string, unknown>) => Promise<number>;
   /** Delete a record from the widget's linked table. */
@@ -73,6 +82,7 @@ export interface AttachmentMeta {
 
 const GristContext = createContext<GristContextValue | null>(null);
 
+// eslint-disable-next-line react-refresh/only-export-components -- hook and provider belong together
 export function useGrist() {
   const ctx = useContext(GristContext);
   if (!ctx) throw new Error('useGrist must be used within GristProvider');
@@ -140,36 +150,55 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
       setDataVersion((v) => v + 1);
       if (recs.length === 0) setRecord(null);
     });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- grist.ready() must run only once
+
+  const [writeFailed, setWriteFailed] = useState(false);
+  const guardWrite = useCallback(async <T,>(write: () => Promise<T>, { silent }: WriteOptions = {}): Promise<T> => {
+    try {
+      return await write();
+    } catch (err) {
+      console.error('[Grist] write failed:', err);
+      if (!silent) setWriteFailed(true);
+      throw err;
+    }
   }, []);
 
-  const updateCurrentRecord = useCallback(async (fields: Record<string, unknown>) => {
+  const updateCurrentRecord = useCallback((fields: Record<string, unknown>) => guardWrite(async () => {
     if (!grist || !record) return;
     const table = await grist.getTable();
     await table.update({ id: record.id, fields });
     tableCache.current.clear();
-  }, [record]);
+  }), [guardWrite, record]);
 
-  const createLinkedRecord = useCallback(async (fields: Record<string, unknown>) => {
+  const createLinkedRecord = useCallback((fields: Record<string, unknown>) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     const table = await grist.getTable();
     const result = await table.create({ fields });
     tableCache.current.clear();
     return typeof result === 'object' && result !== null ? (result as { id: number }).id : result as number;
-  }, []);
+  }), [guardWrite]);
 
-  const deleteLinkedRecord = useCallback(async (id: number) => {
+  const deleteLinkedRecord = useCallback((id: number) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     const table = await grist.getTable();
     await table.destroy(id);
     tableCache.current.clear();
-  }, []);
+  }), [guardWrite]);
 
-  const updateLinkedRecord = useCallback(async (id: number, fields: Record<string, unknown>) => {
+  const updateLinkedRecord = useCallback((id: number, fields: Record<string, unknown>, options?: WriteOptions) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     const table = await grist.getTable();
     await table.update({ id, fields });
     tableCache.current.clear();
-  }, []);
+  }, options), [guardWrite]);
+
+  const updateLinkedRecords = useCallback((updates: RecordUpdate[]) => guardWrite(async () => {
+    if (!grist) throw new Error('Grist API not available');
+    if (updates.length === 0) return;
+    const table = await grist.getTable();
+    await table.update(updates);
+    tableCache.current.clear();
+  }), [guardWrite]);
 
   const fetchTable = useCallback(async (tableId: string) => {
     if (!grist) throw new Error('Grist API not available');
@@ -192,35 +221,35 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
     });
   }, []);
 
-  const createRecord = useCallback(async (tableId: string, fields: Record<string, unknown>) => {
+  const createRecord = useCallback((tableId: string, fields: Record<string, unknown>) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     const table = await grist.getTable(tableId);
     const newId = await table.create({ fields });
     tableCache.current.delete(tableId);
     return typeof newId === 'object' && newId !== null ? (newId as { id: number }).id : newId as number;
-  }, []);
+  }), [guardWrite]);
 
-  const updateRecord = useCallback(async (tableId: string, id: number, fields: Record<string, unknown>) => {
+  const updateRecord = useCallback((tableId: string, id: number, fields: Record<string, unknown>) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     const table = await grist.getTable(tableId);
     await table.update({ id, fields });
     tableCache.current.delete(tableId);
-  }, []);
+  }), [guardWrite]);
 
-  const deleteRecord = useCallback(async (tableId: string, id: number) => {
+  const deleteRecord = useCallback((tableId: string, id: number) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     await grist.docApi.applyUserActions([['RemoveRecord', tableId, id]]);
     tableCache.current.delete(tableId);
-  }, []);
+  }), [guardWrite]);
 
-  const updateColumnWidgetOptions = useCallback(async (tableId: string, colId: string, options: unknown) => {
+  const updateColumnWidgetOptions = useCallback((tableId: string, colId: string, options: unknown) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     await grist.docApi.applyUserActions([
       ['ModifyColumn', tableId, colId, { widgetOptions: JSON.stringify(options) }],
     ]);
     tableCache.current.delete('_grist_Tables_column');
     setDataVersion((v) => v + 1);
-  }, []);
+  }), [guardWrite]);
 
   const setCursorPos = useCallback(async (rowId: number) => {
     if (!grist) throw new Error('Grist API not available');
@@ -232,10 +261,10 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
     await grist.setSelectedRows(rowIds);
   }, []);
 
-  const saveWidgetOptions = useCallback(async (opts: Record<string, unknown>) => {
+  const saveWidgetOptions = useCallback((opts: Record<string, unknown>) => guardWrite(async () => {
     if (!grist) throw new Error('Grist API not available');
     await grist.setOptions(opts);
-  }, []);
+  }), [guardWrite]);
 
   const fetchCurrentTable = useCallback(async (): Promise<RowRecord[]> => {
     if (!grist) throw new Error('Grist API not available');
@@ -303,12 +332,12 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
   const contextValue = useMemo(() => ({
     record, allRecords, isReady, dataVersion, widgetOptions, optionsLoaded, saveWidgetOptions,
     isConfiguringWidget, setIsConfiguringWidget,
-    updateCurrentRecord, updateLinkedRecord, createLinkedRecord, deleteLinkedRecord,
+    updateCurrentRecord, updateLinkedRecord, updateLinkedRecords, createLinkedRecord, deleteLinkedRecord,
     fetchTable, fetchLinkedRow, createRecord, updateRecord, deleteRecord, updateColumnWidgetOptions,
     setCursorPos, setSelectedRows, fetchCurrentTable,
     uploadAttachments, fetchAttachmentsMeta, getAttachmentUrl,
   }), [record, allRecords, isReady, dataVersion, widgetOptions, optionsLoaded, saveWidgetOptions,
-    isConfiguringWidget, updateCurrentRecord, updateLinkedRecord, createLinkedRecord,
+    isConfiguringWidget, updateCurrentRecord, updateLinkedRecord, updateLinkedRecords, createLinkedRecord,
     deleteLinkedRecord, fetchTable, fetchLinkedRow, createRecord, updateRecord, deleteRecord,
     updateColumnWidgetOptions, setCursorPos, setSelectedRows, fetchCurrentTable,
     uploadAttachments, fetchAttachmentsMeta, getAttachmentUrl]);
@@ -316,6 +345,7 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
   return (
     <GristContext.Provider value={contextValue}>
       {children}
+      {writeFailed && <WriteErrorNotice onClose={() => setWriteFailed(false)} />}
     </GristContext.Provider>
   );
 }

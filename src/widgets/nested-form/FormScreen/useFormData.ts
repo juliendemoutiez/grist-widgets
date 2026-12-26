@@ -209,9 +209,10 @@ export function useFormData(config: FormConfig, mode: 'currentRecord' | 'subForm
 
   // ── Title formula / prefix ───────────────────────────────────────────────────
 
+  const { titleFormula } = config;
   useEffect(() => {
-    if (config.titleFormula) setTitle(config.titleFormula(fields));
-  }, [fields, config.titleFormula]);
+    if (titleFormula) setTitle(titleFormula(fields));
+  }, [fields, titleFormula]);
 
   useEffect(() => {
     if (!config.titlePrefix) return;
@@ -239,7 +240,7 @@ export function useFormData(config: FormConfig, mode: 'currentRecord' | 'subForm
       }
       if (titleVal != null) setTitle(String(titleVal));
     } catch { /* ignore */ }
-  }, [mode, fetchLinkedRow, fetchTable, config.table, config.titleColId, config.titleReadOnly, config.titleFormula]);
+  }, [mode, fetchLinkedRow, fetchTable, config.table, config.titleColId, config.titleReadOnly, config.titleFormula, config.titlePrefix]);
 
   // ── Saving ───────────────────────────────────────────────────────────────────
 

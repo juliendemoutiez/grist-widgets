@@ -6,6 +6,7 @@ import {
   NAME_COL, DONE_COL, DUE_COL, PROJET_COL, LISTE_COL,
   SUBTASKS_COL, ETIQUETTES_COL, PRIORITE_COL,
 } from './types';
+import { dueStatus, formatDate, parseDueDate, parseSubtasks } from './taskUtils';
 
 // ─── Utilities ────────────────────────────────────────────────────────────────
 
@@ -25,41 +26,6 @@ function caretRangeAt(x: number, y: number): Range | null {
     }
   }
   return null;
-}
-
-export function parseSubtasks(raw: unknown): { text: string; done: boolean }[] {
-  try {
-    const parsed = JSON.parse(typeof raw === 'string' ? raw : '[]');
-    if (Array.isArray(parsed)) return parsed;
-  } catch {}
-  return [];
-}
-
-export function parseDueDate(value: unknown): Date | null {
-  if (value == null || value === 0 || value === '') return null;
-  if (typeof value === 'number') return new Date(value * 1000);
-  if (typeof value === 'string') {
-    const d = new Date(value);
-    return isNaN(d.getTime()) ? null : d;
-  }
-  return null;
-}
-
-export function formatDate(d: Date): string {
-  return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-}
-
-type DueStatus = 'overdue' | 'soon' | 'ok';
-
-export function dueStatus(d: Date): DueStatus {
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const target = new Date(d);
-  target.setHours(0, 0, 0, 0);
-  const diffDays = (target.getTime() - today.getTime()) / 86_400_000;
-  if (diffDays < 0) return 'overdue';
-  if (diffDays <= 3) return 'soon';
-  return 'ok';
 }
 
 // ─── TaskNameSpan ─────────────────────────────────────────────────────────────
@@ -93,7 +59,7 @@ function TaskNameSpan({ name, isDone, isEditing, onStartEdit, onSave, onCancel }
     range.collapse(false);
     window.getSelection()?.removeAllRanges();
     window.getSelection()?.addRange(range);
-  }, [isEditing]);
+  }, [isEditing]); // eslint-disable-line react-hooks/exhaustive-deps -- a name change mid-edit must not move the caret
 
   return (
     <span

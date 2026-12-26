@@ -1,6 +1,6 @@
 import './KanbanBoard.scss';
 import { useRef, useState } from 'react';
-import { Icon, useGrist } from '@lib';
+import { useGrist } from '@lib';
 import { KanbanColumn } from '../KanbanColumn/KanbanColumn';
 import type { KanbanColumns } from '../types';
 
@@ -15,7 +15,6 @@ export function KanbanBoard({ statuses, doneStatuses, columns }: KanbanBoardProp
 
   const dragRef = useRef<{ id: number; fromStatus: string | null } | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
-  const [moveFailed, setMoveFailed] = useState(false);
 
   const boardColumns = statuses.map((status) => ({
     status,
@@ -33,13 +32,9 @@ export function KanbanBoard({ statuses, doneStatuses, columns }: KanbanBoardProp
     dragRef.current = null;
     setDragOverStatus(null);
     if (!info || info.fromStatus === toStatus) return;
-    setMoveFailed(false);
     try {
       await updateLinkedRecord(info.id, { [columns.status]: toStatus });
-    } catch (err) {
-      console.error('[Kanban] move failed:', err);
-      setMoveFailed(true);
-    }
+    } catch { /* reported by GristProvider; the card stays where it was */ }
   };
 
   const handleDragEnd = () => {
@@ -76,14 +71,6 @@ export function KanbanBoard({ statuses, doneStatuses, columns }: KanbanBoardProp
           onDragStart={(id) => handleDragStart(id, null)}
           onDragEnd={handleDragEnd}
         />
-      )}
-      {moveFailed && (
-        <div className="kanban-board__error" role="alert">
-          <span>La carte n'a pas pu être déplacée. Vérifiez vos droits de modification, puis réessayez.</span>
-          <button type="button" onClick={() => setMoveFailed(false)} aria-label="Fermer">
-            <Icon name="close" />
-          </button>
-        </div>
       )}
     </div>
   );

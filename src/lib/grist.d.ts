@@ -29,10 +29,16 @@ declare module 'grist-plugin-api' {
     onEditOptions?: () => void;
   }
 
+  export interface RecordUpdate {
+    id: number;
+    fields: Record<string, unknown>;
+  }
+
   export interface TableOperations {
     getTableId(): Promise<string>;
     create(records: { fields: Record<string, unknown> }): Promise<number>;
-    update(record: { id: number; fields: Record<string, unknown> }): Promise<void>;
+    /** A list is applied as one action (all or nothing); every record must set the same fields. */
+    update(records: RecordUpdate | RecordUpdate[]): Promise<void>;
     destroy(rowId: number): Promise<void>;
   }
 
