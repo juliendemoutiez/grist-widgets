@@ -1,11 +1,11 @@
 import './ListSection.scss';
 import { useMemo } from 'react';
 import { Avatar, Icon, useNavigation } from '@lib';
-import type { ListConfig } from '../../config/types';
-import type { SubFormProps } from '../../FormScreen/FormScreen';
-import { asText } from '../relatedRows';
-import { RelatedSection } from '../RelatedSection';
-import { useRelatedRows } from '../useRelatedRows';
+import type { ListConfig } from '../config/types';
+import type { SubFormProps } from '../screen/FormScreen';
+import { asText } from './relatedRows';
+import { RelatedSection } from './RelatedSection';
+import { useRelatedRows } from './useRelatedRows';
 
 const asHref = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 

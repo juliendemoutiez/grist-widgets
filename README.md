@@ -76,7 +76,7 @@ src/
   widgets/
     notes/  todo/       un dossier par widget (composants + SCSS + main.tsx)
     nested-form/        config/ (types, validation), record/ (chargement, enregistrement),
-                        fields/ (un composant par type de colonne), sections/
+                        screen/, fields/ (un composant par type de colonne), sections/
     kanban/
 ```
 

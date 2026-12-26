@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { gristTsToDate, Icon, useColumnMeta, useGrist, useNavigation, useReadOnlyFields, useRelativeDate } from '@lib';
 import type { FieldDef, ScreenConfig } from '../config/types';
-import { FormShell } from '../FormShell/FormShell';
+import { FormShell } from './FormShell';
 import { FormField } from '../fields/FormField';
 import { useCreateChoice } from '../fields/useCreateChoice';
 import { formTitle } from '../record/formTitle';

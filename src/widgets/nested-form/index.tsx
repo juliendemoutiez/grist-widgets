@@ -2,8 +2,8 @@ import './index.scss';
 import { Icon, NavigationProvider, useGrist, useNavigation, WidgetSettings } from '@lib';
 import type { NestedFormWidgetConfig, ScreenConfig } from './config/types';
 import { isValidConfig, validateConfig } from './config/validateConfig';
-import { FormScreen } from './FormScreen/FormScreen';
-import type { SubFormProps } from './FormScreen/FormScreen';
+import { FormScreen } from './screen/FormScreen';
+import type { SubFormProps } from './screen/FormScreen';
 import { SectionContent } from './sections/SectionContent';
 
 // ── Settings ──────────────────────────────────────────────────────────────────

@@ -1,9 +1,9 @@
 import { MarkdownEditor } from '@lib';
 import type { SectionConfig } from '../config/types';
-import type { FormRecord } from '../FormScreen/FormScreen';
-import { TimelineSection } from './TimelineSection/TimelineSection';
-import { ListSection } from './ListSection/ListSection';
-import { SubtasksSection } from './SubtasksSection/SubtasksSection';
+import type { FormRecord } from '../screen/FormScreen';
+import { TimelineSection } from './TimelineSection';
+import { ListSection } from './ListSection';
+import { SubtasksSection } from './SubtasksSection';
 
 interface SectionContentProps {
   section: SectionConfig;

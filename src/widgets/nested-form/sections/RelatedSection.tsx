@@ -1,4 +1,4 @@
-import './sections.scss';
+import './RelatedSection.scss';
 import type { ReactNode } from 'react';
 import { Icon } from '@lib';
 

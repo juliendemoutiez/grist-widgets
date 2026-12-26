@@ -1,11 +1,11 @@
 import './TimelineSection.scss';
 import { useMemo, useState } from 'react';
 import { decodeChoiceList, gristTsToDate, Icon, Menu, MenuItem, useGrist, useNavigation } from '@lib';
-import type { TimelineConfig } from '../../config/types';
-import type { SubFormProps } from '../../FormScreen/FormScreen';
-import { asText } from '../relatedRows';
-import { RelatedSection } from '../RelatedSection';
-import { useRelatedRows } from '../useRelatedRows';
+import type { TimelineConfig } from '../config/types';
+import type { SubFormProps } from '../screen/FormScreen';
+import { asText } from './relatedRows';
+import { RelatedSection } from './RelatedSection';
+import { useRelatedRows } from './useRelatedRows';
 
 /** Strip markdown syntax and collapse to a single line. */
 function stripMarkdown(text: string): string {
