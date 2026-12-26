@@ -15,5 +15,7 @@ export interface KanbanColumns {
 
 export interface KanbanConfig {
   statuses: string[];
+  /** Statuses whose cards are finished, so never shown as overdue. */
+  doneStatuses?: string[];
   columns: KanbanColumns;
 }

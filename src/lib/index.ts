@@ -4,7 +4,7 @@ export type { AttachmentMeta } from './contexts/GristContext';
 export { NavigationProvider, useNavigation } from './contexts/NavigationContext';
 export {
   parseRefTarget, parseRefListTarget, decodeRefList, decodeChoiceList,
-  gristTsToDate, formatDateTime, formatDate, toDateTimeLocal, fromDateTimeLocal,
+  gristTsToDate, formatDateTime, formatDate, formatCellValue, isBeforeToday, toDateTimeLocal, fromDateTimeLocal,
   parseHyperlink, getHyperlinkDisplay, applyTransform,
 } from './utils/grist';
 

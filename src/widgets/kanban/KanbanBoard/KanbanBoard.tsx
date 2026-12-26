@@ -1,26 +1,30 @@
 import './KanbanBoard.scss';
 import { useRef, useState } from 'react';
-import { useGrist } from '@lib';
+import { Icon, useGrist } from '@lib';
 import { KanbanColumn } from '../KanbanColumn/KanbanColumn';
 import type { KanbanColumns } from '../types';
 
 interface KanbanBoardProps {
   statuses: readonly string[];
+  doneStatuses?: readonly string[];
   columns: KanbanColumns;
 }
 
-export function KanbanBoard({ statuses, columns }: KanbanBoardProps) {
+export function KanbanBoard({ statuses, doneStatuses, columns }: KanbanBoardProps) {
   const { allRecords: records, record: selectedRecord, updateLinkedRecord, setCursorPos } = useGrist();
 
-  const dragRef = useRef<{ id: number; fromStatus: string } | null>(null);
+  const dragRef = useRef<{ id: number; fromStatus: string | null } | null>(null);
   const [dragOverStatus, setDragOverStatus] = useState<string | null>(null);
+  const [moveFailed, setMoveFailed] = useState(false);
 
   const boardColumns = statuses.map((status) => ({
     status,
     cards: records.filter((r) => r[columns.status] === status),
   }));
+  // Empty or unlisted statuses would otherwise vanish from the board without a trace.
+  const otherCards = records.filter((r) => !statuses.includes(r[columns.status] as string));
 
-  const handleDragStart = (id: number, fromStatus: string) => {
+  const handleDragStart = (id: number, fromStatus: string | null) => {
     dragRef.current = { id, fromStatus };
   };
 
@@ -29,7 +33,13 @@ export function KanbanBoard({ statuses, columns }: KanbanBoardProps) {
     dragRef.current = null;
     setDragOverStatus(null);
     if (!info || info.fromStatus === toStatus) return;
-    await updateLinkedRecord(info.id, { [columns.status]: toStatus });
+    setMoveFailed(false);
+    try {
+      await updateLinkedRecord(info.id, { [columns.status]: toStatus });
+    } catch (err) {
+      console.error('[Kanban] move failed:', err);
+      setMoveFailed(true);
+    }
   };
 
   const handleDragEnd = () => {
@@ -45,6 +55,7 @@ export function KanbanBoard({ statuses, columns }: KanbanBoardProps) {
           status={status}
           cards={cards}
           columns={columns}
+          isDone={doneStatuses?.includes(status) ?? false}
           selectedId={selectedRecord?.id ?? null}
           isDragOver={dragOverStatus === status}
           onCardClick={(id) => setCursorPos(id)}
@@ -55,6 +66,25 @@ export function KanbanBoard({ statuses, columns }: KanbanBoardProps) {
           onDragEnd={handleDragEnd}
         />
       ))}
+      {otherCards.length > 0 && (
+        <KanbanColumn
+          status="Sans statut / Autre"
+          cards={otherCards}
+          columns={columns}
+          selectedId={selectedRecord?.id ?? null}
+          onCardClick={(id) => setCursorPos(id)}
+          onDragStart={(id) => handleDragStart(id, null)}
+          onDragEnd={handleDragEnd}
+        />
+      )}
+      {moveFailed && (
+        <div className="kanban-board__error" role="alert">
+          <span>La carte n'a pas pu être déplacée. Vérifiez vos droits de modification, puis réessayez.</span>
+          <button type="button" onClick={() => setMoveFailed(false)} aria-label="Fermer">
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }

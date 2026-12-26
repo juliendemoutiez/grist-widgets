@@ -1,23 +1,23 @@
 import './KanbanCard.scss';
 import type { RowRecord } from 'grist-plugin-api';
-import { Avatar, Icon, formatDate } from '@lib';
+import { Avatar, Icon, formatCellValue, formatDate, isBeforeToday } from '@lib';
 import type { KanbanColumns } from '../types';
 
 interface KanbanCardProps {
   record: RowRecord;
   columns: KanbanColumns;
+  isDone: boolean;
   isSelected: boolean;
   onClick: () => void;
   onDragStart: () => void;
   onDragEnd: () => void;
 }
 
-export function KanbanCard({ record, columns, isSelected, onClick, onDragStart, onDragEnd }: KanbanCardProps) {
+export function KanbanCard({ record, columns, isDone, isSelected, onClick, onDragStart, onDragEnd }: KanbanCardProps) {
   const title = record[columns.title] ? String(record[columns.title]) : 'Sans titre';
   const subtitle = columns.subtitle && record[columns.subtitle] ? String(record[columns.subtitle]) : null;
   const assignee = columns.assignee && record[columns.assignee] ? String(record[columns.assignee]) : null;
 
-  const nowSeconds = Date.now() / 1000;
   const dueDateRaw = columns.dueDate ? record[columns.dueDate] : null;
   let dueDateTs: number | null = null;
   if (typeof dueDateRaw === 'number' && dueDateRaw > 0) {
@@ -26,7 +26,7 @@ export function KanbanCard({ record, columns, isSelected, onClick, onDragStart, 
     dueDateTs = dueDateRaw.getTime() / 1000;
   }
   const dueDateStr = dueDateTs ? formatDate(dueDateTs) : null;
-  const isOverdue = dueDateTs !== null && dueDateTs < nowSeconds;
+  const isOverdue = !isDone && dueDateTs !== null && isBeforeToday(dueDateTs);
 
   const hasMeta = (columns.badges && columns.badges.length > 0) || dueDateStr || assignee;
 
@@ -47,7 +47,7 @@ export function KanbanCard({ record, columns, isSelected, onClick, onDragStart, 
         <div className="kanban-card__footer">
           <div className="kanban-card__chips">
             {columns.badges?.map(({ key, icon }) => {
-              const value = record[key] != null ? String(record[key]) : null;
+              const value = formatCellValue(record[key]);
               if (!value) return null;
               return (
                 <span key={key} className="kanban-card__badge">

@@ -17,6 +17,8 @@ interface GristContextValue {
   dataVersion: number;
   /** The saved widget options (null until Grist fires onOptions for the first time). */
   widgetOptions: Record<string, unknown> | null;
+  /** Whether Grist has sent the options: tells "not received yet" from "none saved". */
+  optionsLoaded: boolean;
   /** Persist widget options to the Grist document. */
   saveWidgetOptions: (opts: Record<string, unknown>) => Promise<void>;
   /** True when Grist has triggered the "configure widget" action. */
@@ -90,6 +92,7 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
   const [isReady, setIsReady] = useState(false);
   const [dataVersion, setDataVersion] = useState(0);
   const [widgetOptions, setWidgetOptions] = useState<Record<string, unknown> | null>(null);
+  const [optionsLoaded, setOptionsLoaded] = useState(false);
   const [isConfiguringWidget, setIsConfiguringWidget] = useState(false);
   const initRef = useRef(false);
   const tableCache = useRef(new Map<string, CacheEntry>());
@@ -101,6 +104,7 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
     console.log('GristProvider init — grist global:', grist);
     if (!grist) {
       console.warn('Grist API not available — running outside Grist?');
+      setOptionsLoaded(true);
       return;
     }
 
@@ -108,10 +112,10 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
     grist.ready({ requiredAccess: 'full', allowSelectBy, onEditOptions: () => setIsConfiguringWidget(true) });
     grist.onOptions((opts) => {
       setWidgetOptions((opts as Record<string, unknown> | null) ?? null);
+      setOptionsLoaded(true);
     });
     grist.onRecord((data) => {
-      console.log('grist.onRecord fired:', JSON.stringify(data));
-      // Log raw values that JSON.stringify would hide (NaN → null, undefined → dropped)
+      // Flag broken numbers by column name only: records can hold personal data.
       for (const [k, v] of Object.entries(data)) {
         if (typeof v === 'number' && (isNaN(v) || !isFinite(v))) {
           console.warn(`[onRecord] column "${k}" has numeric anomaly:`, v);
@@ -297,13 +301,13 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
   }, [getToken]);
 
   const contextValue = useMemo(() => ({
-    record, allRecords, isReady, dataVersion, widgetOptions, saveWidgetOptions,
+    record, allRecords, isReady, dataVersion, widgetOptions, optionsLoaded, saveWidgetOptions,
     isConfiguringWidget, setIsConfiguringWidget,
     updateCurrentRecord, updateLinkedRecord, createLinkedRecord, deleteLinkedRecord,
     fetchTable, fetchLinkedRow, createRecord, updateRecord, deleteRecord, updateColumnWidgetOptions,
     setCursorPos, setSelectedRows, fetchCurrentTable,
     uploadAttachments, fetchAttachmentsMeta, getAttachmentUrl,
-  }), [record, allRecords, isReady, dataVersion, widgetOptions, saveWidgetOptions,
+  }), [record, allRecords, isReady, dataVersion, widgetOptions, optionsLoaded, saveWidgetOptions,
     isConfiguringWidget, updateCurrentRecord, updateLinkedRecord, createLinkedRecord,
     deleteLinkedRecord, fetchTable, fetchLinkedRow, createRecord, updateRecord, deleteRecord,
     updateColumnWidgetOptions, setCursorPos, setSelectedRows, fetchCurrentTable,

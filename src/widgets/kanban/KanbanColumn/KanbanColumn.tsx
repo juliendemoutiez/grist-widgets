@@ -8,12 +8,14 @@ interface KanbanColumnProps {
   cards: RowRecord[];
   columns: KanbanColumns;
   selectedId: number | null;
-  isDragOver: boolean;
+  isDone?: boolean;
+  isDragOver?: boolean;
   onCardClick: (id: number) => void;
   onDragStart: (id: number) => void;
-  onDragOver: () => void;
-  onDragLeave: () => void;
-  onDrop: () => void;
+  onDragOver?: () => void;
+  onDragLeave?: () => void;
+  /** Without it, the column does not accept cards. */
+  onDrop?: () => void;
   onDragEnd: () => void;
 }
 
@@ -22,7 +24,8 @@ export function KanbanColumn({
   cards,
   columns,
   selectedId,
-  isDragOver,
+  isDone = false,
+  isDragOver = false,
   onCardClick,
   onDragStart,
   onDragOver,
@@ -33,9 +36,12 @@ export function KanbanColumn({
   return (
     <div
       className={`kanban-column${isDragOver ? ' kanban-column--drag-over' : ''}`}
-      onDragOver={(e) => { e.preventDefault(); onDragOver(); }}
-      onDragLeave={onDragLeave}
-      onDrop={(e) => { e.preventDefault(); onDrop(); }}
+      onDragOver={onDrop && ((e) => { e.preventDefault(); onDragOver?.(); })}
+      onDragLeave={(e) => {
+        // Also fires when moving between elements inside the column: ignore those.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) onDragLeave?.();
+      }}
+      onDrop={onDrop && ((e) => { e.preventDefault(); onDrop(); })}
     >
       <div className="kanban-column__header">
         <span className="kanban-column__title">{status}</span>
@@ -47,6 +53,7 @@ export function KanbanColumn({
             key={card.id}
             record={card}
             columns={columns}
+            isDone={isDone}
             isSelected={card.id === selectedId}
             onClick={() => onCardClick(card.id)}
             onDragStart={() => onDragStart(card.id)}

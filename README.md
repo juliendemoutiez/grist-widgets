@@ -47,6 +47,7 @@ npm run dev       # http://localhost:5173 — page d'accueil listant les widgets
 npm run build     # type-check (tsc -b) puis build Vite dans dist/
 npm run preview   # sert dist/
 npm run lint
+npm test          # tests unitaires (Vitest)
 ```
 
 Chaque widget est une page à part entière déclarée dans `vite.config.ts`

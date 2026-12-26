@@ -32,6 +32,7 @@ export function decodeChoiceList(value: unknown): string[] {
  * Values above 1e10 are treated as ms, others as seconds. */
 export function gristTsToDate(value: unknown): Date | null {
   if (value == null || value === 0) return null;
+  if (value instanceof Date) return isNaN(value.getTime()) ? null : value;
   const ts = typeof value === 'number' ? value : Number(value);
   if (isNaN(ts)) return null;
   return new Date(ts > 1e10 ? ts : ts * 1000);
@@ -54,6 +55,26 @@ export function formatDate(value: unknown): string {
   return d.toLocaleDateString('fr-FR', {
     day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC',
   });
+}
+
+/** Format a cell value decoded by grist.onRecords as short text. Empty string when there is nothing to show. */
+export function formatCellValue(value: unknown): string {
+  if (value == null) return '';
+  if (typeof value === 'boolean') return value ? 'Oui' : 'Non';
+  // Grist decodes DateTime cells to a Date carrying a timezone, and Date cells to a plain one.
+  if (value instanceof Date) return 'timezone' in value ? formatDateTime(value) : formatDate(value);
+  if (Array.isArray(value)) return value.map(formatCellValue).filter(Boolean).join(', ');
+  return String(value);
+}
+
+/** Whether a Grist Date value (UTC midnight) falls on a calendar day before the user's today. */
+export function isBeforeToday(value: unknown): boolean {
+  const d = gristTsToDate(value);
+  if (!d) return false;
+  const now = new Date();
+  // Same UTC day as formatDate displays, against the local calendar day.
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate())
+    < Date.UTC(now.getFullYear(), now.getMonth(), now.getDate());
 }
 
 /** Convert a Grist timestamp to the `datetime-local` input format (YYYY-MM-DDThh:mm). */
