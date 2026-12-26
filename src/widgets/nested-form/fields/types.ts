@@ -1,4 +1,5 @@
-import type { ColumnMeta, FieldDef } from '@lib';
+import type { ColumnMeta } from '@lib';
+import type { FieldDef } from '../config/types';
 
 /** Props shared by the field components. FormField picks the component from the column type. */
 export interface FieldProps {

@@ -9,12 +9,12 @@ interface FormShellProps {
   titleDefault?: string;
   titlePlaceholder?: string;
   headerRight?: ReactNode;
-  onBack?: () => void;
+  onBack: () => void;
   children: ReactNode;
 }
 
 export function FormShell({ title, onTitleChange, onTitleBlur, titleDefault, titlePlaceholder, headerRight, onBack, children }: FormShellProps) {
-  const { stack, pop } = useNavigation();
+  const { stack } = useNavigation();
   const showBack = stack.length > 1;
   const editableRef = useRef<HTMLSpanElement>(null);
   const isEmpty = !title.trim();
@@ -36,7 +36,7 @@ export function FormShell({ title, onTitleChange, onTitleBlur, titleDefault, tit
     <div className="form-shell">
       <div className="form-shell__header">
         {showBack && (
-          <button className="form-shell__back" onClick={() => onBack ? onBack() : pop()}>
+          <button className="form-shell__back" onClick={onBack} aria-label="Retour">
             <Icon name="arrow_back" />
           </button>
         )}

@@ -2,7 +2,7 @@ import './FormScreen.scss';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { gristTsToDate, Icon, useColumnMeta, useGrist, useNavigation, useReadOnlyFields, useRelativeDate } from '@lib';
-import type { FieldDef, FormConfig } from '@lib';
+import type { FieldDef, ScreenConfig } from '../config/types';
 import { FormShell } from '../FormShell/FormShell';
 import { FormField } from '../fields/FormField';
 import { useCreateChoice } from '../fields/useCreateChoice';
@@ -35,8 +35,7 @@ export interface FormRecord {
 }
 
 interface FormScreenProps {
-  config: FormConfig;
-  mode: 'currentRecord' | 'subForm';
+  config: ScreenConfig;
   /** Whether this screen is the one on top of the navigation stack. */
   isActive: boolean;
   subForm?: SubFormProps;
@@ -66,24 +65,25 @@ function parseAlert(raw: string): { type: AlertType; message: string } {
   return { type: 'warning', message: raw };
 }
 
-export function FormScreen({ config, mode, isActive, subForm = {}, children }: FormScreenProps) {
+export function FormScreen({ config, isActive, subForm = {}, children }: FormScreenProps) {
   const { record: selected, createRecord, setCursorPos } = useGrist();
   const { push, pop, resetToRoot } = useNavigation();
   const loadedMeta = useColumnMeta(config.table);
   const { columnMeta, createChoice } = useCreateChoice(config.table, loadedMeta);
   const readOnlyFields = useReadOnlyFields(config.table);
-  const titleReadOnly = config.titleReadOnly || readOnlyFields.has(config.titleColId);
+  const titleColId = config.titleColId ?? '';
+  const titleReadOnly = config.titleReadOnly || config.titleText != null || readOnlyFields.has(titleColId);
 
   // ── Record ─────────────────────────────────────────────────────────────────
 
-  const isLinked = mode === 'currentRecord';
+  const isLinked = config.mode === 'currentRecord';
   const selectedId = selected?.id ?? null;
   const { store, state } = useRecord({
     table: config.table,
     isLinked,
     recordKey: isLinked ? selectedId : (subForm.editId ? Number(subForm.editId) : 'new'),
     initialFields: subForm.initialFields,
-    defaults: titleReadOnly ? {} : { [config.titleColId]: config.titleDefault },
+    defaults: titleReadOnly ? {} : { [titleColId]: config.titleDefault },
     onCreated: subForm.onCreated,
   });
   const { key, values } = state;
@@ -104,18 +104,18 @@ export function FormScreen({ config, mode, isActive, subForm = {}, children }: F
 
   // ── Title ──────────────────────────────────────────────────────────────────
 
-  const title = formTitle(config, values, columnMeta[config.titleColId]?.type)
+  const title = formTitle(config, values, columnMeta[titleColId]?.type)
     || (key === null ? subForm.editLabel ?? '' : titleReadOnly ? config.titleDefault : '');
 
   const handleTitleBlur = () => {
-    if (key === null || !store.isEdited(key, config.titleColId)) return;
+    if (key === null || !store.isEdited(key, titleColId)) return;
     const text = title.trim();
     if (!text && key === 'new') {
-      store.discard(key, config.titleColId); // still nothing worth creating a record for
+      store.discard(key, titleColId); // still nothing worth creating a record for
       return;
     }
-    if (text !== title || !text) store.edit(key, config.titleColId, text || config.titleDefault);
-    void store.save(key, config.titleColId);
+    if (text !== title || !text) store.edit(key, titleColId, text || config.titleDefault);
+    void store.save(key, titleColId);
   };
 
   const createdAt = useMemo(
@@ -152,7 +152,7 @@ export function FormScreen({ config, mode, isActive, subForm = {}, children }: F
 
   const handleNewRecord = async () => {
     try {
-      const id = await createRecord(config.table, titleReadOnly ? {} : { [config.titleColId]: config.titleDefault });
+      const id = await createRecord(config.table, titleReadOnly ? {} : { [titleColId]: config.titleDefault });
       await new Promise((r) => setTimeout(r, 300)); // Grist needs the row in its view to select it
       await setCursorPos(id);
     } catch { /* reported by GristProvider */ }
@@ -187,7 +187,7 @@ export function FormScreen({ config, mode, isActive, subForm = {}, children }: F
       {newRecordButton}
       <FormShell
         title={title}
-        onTitleChange={titleReadOnly || key === null || state.loadFailed ? undefined : (v) => store.edit(key, config.titleColId, v)}
+        onTitleChange={titleReadOnly || key === null || state.loadFailed ? undefined : (v) => store.edit(key, titleColId, v)}
         onTitleBlur={handleTitleBlur}
         titleDefault={config.titleDefault}
         titlePlaceholder={config.titlePlaceholder}

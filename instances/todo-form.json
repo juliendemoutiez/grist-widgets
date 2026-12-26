@@ -22,7 +22,7 @@
           "type": "tasks",
           "table": "Taches",
           "col": "Sous_taches",
-          "title": "Commentairezz"
+          "title": "Sous-tâches"
         },
         {
           "type": "comment",

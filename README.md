@@ -67,7 +67,7 @@ src/
     hooks/              useColumnMeta, useReadOnlyFields, useRelativeDate
     components/         PickerSelect, DatePickerSelect, MarkdownEditor, WidgetSettings
     ui/                 primitives sans dépendance (Menu, Tooltip, Avatar, Button)
-    types.ts            types de configuration du formulaire imbriqué
+    types.ts            types de navigation entre écrans
     index.ts            barrel exporté sous l'alias @lib
   styles/
     tokens.css          variables de design (couleurs, rayons, ombres, police)
@@ -75,7 +75,8 @@ src/
     reset.scss          reset CSS
   widgets/
     notes/  todo/       un dossier par widget (composants + SCSS + main.tsx)
-    nested-form/
+    nested-form/        config/ (types, validation), record/ (chargement, enregistrement),
+                        fields/ (un composant par type de colonne), sections/
     kanban/
 ```
 

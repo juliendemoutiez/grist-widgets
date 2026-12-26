@@ -1,229 +1,141 @@
 import './TimelineSection.scss';
-import { useEffect, useRef, useState } from 'react';
-import { Icon, Menu, MenuItem, useGrist, useNavigation } from '@lib';
-import type { TimelineConfig } from '@lib';
+import { useMemo, useState } from 'react';
+import { decodeChoiceList, gristTsToDate, Icon, Menu, MenuItem, useGrist, useNavigation } from '@lib';
+import type { TimelineConfig } from '../../config/types';
+import type { SubFormProps } from '../../FormScreen/FormScreen';
+import { asText } from '../relatedRows';
+import { RelatedSection } from '../RelatedSection';
+import { useRelatedRows } from '../useRelatedRows';
 
 /** Strip markdown syntax and collapse to a single line. */
 function stripMarkdown(text: string): string {
   return text
     .split('\n')
-    .map((l) => l.replace(/^[#>\-*+]+\s*/, '').trim())
+    .map((l) => l.replace(/\*\*|__|`/g, '').replace(/^[#>\-*+]+\s*/, '').trim())
     .filter((l) => l.length > 0)
     .join(' · ');
 }
 
-interface TimelineItem {
-  id: number;
-  date: string;
-  dateTs: number;
-  types: string[];
-  detail: string;
+/** Today as a Grist Date cell: midnight UTC of the local calendar day. */
+function today(): number {
+  const now = new Date();
+  return Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 1000;
 }
 
-interface TimelineProps {
-  config: TimelineConfig;
-  filterId: number;
+function formatItemDate(value: unknown, isDateTime: boolean): string {
+  if (typeof value !== 'number') return asText(value);
+  return gristTsToDate(value)?.toLocaleDateString('fr-FR', {
+    day: 'numeric', month: 'short', year: 'numeric',
+    // A Date cell is midnight UTC: another timezone could show the day before
+    timeZone: isDateTime ? undefined : 'UTC',
+  }) ?? '';
 }
 
-export function TimelineSection({ config, filterId }: TimelineProps) {
-  const { fetchTable, updateRecord } = useGrist();
-  const { push, stack } = useNavigation();
-  const [items, setItems] = useState<TimelineItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [reloadKey, setReloadKey] = useState(0);
+export function TimelineSection({ config, recordId }: { config: TimelineConfig; recordId: number }) {
+  const { updateRecord } = useGrist();
+  const { push } = useNavigation();
+  const { rows, failed, columnMeta, linkFields, reload } = useRelatedRows(config, recordId);
   const [menuOpenId, setMenuOpenId] = useState<number | null>(null);
-  // Detected at runtime from actual data; falls back to config.refType on first render.
-  const detectedIsRefList = useRef(config.refType === 'RefList');
 
-  const prevStackLen = useRef(stack.length);
-  useEffect(() => {
-    if (stack.length < prevStackLen.current) setReloadKey((k) => k + 1);
-    prevStackLen.current = stack.length;
-  }, [stack.length]);
+  const { dateCol, typeCol, detailCol, deletedCol, addScreen } = config;
+  const isDateTime = columnMeta?.[dateCol]?.type.startsWith('DateTime') ?? false;
 
-  useEffect(() => {
-    let cancelled = false;
+  const items = useMemo(() => {
+    const timestamp = (value: unknown) => (typeof value === 'number' ? value : 0);
+    return rows
+      ?.filter((row) => !(deletedCol && row[deletedCol]))
+      .sort((a, b) => timestamp(b[dateCol]) - timestamp(a[dateCol]) || b.id - a.id)
+      .map((row) => {
+        const type = typeCol ? row[typeCol] : undefined;
+        return {
+          id: row.id,
+          date: formatItemDate(row[dateCol], isDateTime),
+          types: (Array.isArray(type) ? decodeChoiceList(type) : [asText(type)]).filter(Boolean),
+          detail: detailCol ? asText(row[detailCol]) : '',
+        };
+      });
+  }, [rows, dateCol, typeCol, detailCol, deletedCol, isDateTime]);
 
-    (async () => {
-      setLoading(true);
-      try {
-        const table = await fetchTable(config.table);
-        const ids = table.id as number[];
-        const filterVals = table[config.filterCol] as unknown[] | undefined;
+  const open = (screen: string, props: SubFormProps) => push(screen, { ...props });
 
-        if (!filterVals) {
-          console.warn(
-            `[Timeline] Column "${config.filterCol}" not found in table "${config.table}".`,
-            'Available columns:', Object.keys(table).join(', '),
-          );
-          if (!cancelled) setItems([]);
-          return;
-        }
-
-        // Detect actual column format from the first non-empty value.
-        const sample = filterVals.find(v => v !== 0 && v !== null && v !== undefined);
-        if (sample !== undefined) {
-          detectedIsRefList.current = Array.isArray(sample) && (sample as unknown[])[0] === 'L';
-        }
-
-        const dates = table[config.dateCol] as unknown[];
-        const types = config.typeCol ? table[config.typeCol] as unknown[] : null;
-        const details = config.detailCol ? table[config.detailCol] as unknown[] : null;
-        const deleted = config.deletedCol ? table[config.deletedCol] as unknown[] : null;
-
-        const matched: TimelineItem[] = [];
-        for (let i = 0; i < ids.length; i++) {
-          const ref = filterVals[i];
-          const matches = detectedIsRefList.current
-            ? Array.isArray(ref) && (ref as unknown[])[0] === 'L' && (ref as unknown[]).includes(filterId)
-            : ref === filterId;
-
-          if (!matches) continue;
-          if (deleted && deleted[i]) continue;
-
-          const rawDate = dates?.[i];
-          let dateStr = '';
-          if (typeof rawDate === 'number' && rawDate > 0) {
-            dateStr = new Date(rawDate * 1000).toLocaleDateString('fr-FR', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            });
-          } else if (typeof rawDate === 'string') {
-            dateStr = rawDate;
-          }
-
-          const rawType = types?.[i];
-          let parsedTypes: string[] = [];
-          if (Array.isArray(rawType) && rawType[0] === 'L') {
-            parsedTypes = (rawType as unknown[]).slice(1).map(String).filter(Boolean);
-          } else if (typeof rawType === 'string' && rawType) {
-            parsedTypes = [rawType];
-          }
-
-          matched.push({
-            id: ids[i],
-            date: dateStr,
-            dateTs: typeof rawDate === 'number' ? rawDate : 0,
-            types: parsedTypes,
-            detail: details && typeof details[i] === 'string' ? (details[i] as string) : '',
-          });
-        }
-
-        matched.sort((a, b) => b.dateTs - a.dateTs || b.id - a.id);
-
-        if (!cancelled) setItems(matched);
-      } catch (err) {
-        console.warn(`[Timeline] Failed to fetch ${config.table}:`, err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    return () => { cancelled = true; };
-  }, [filterId, fetchTable, reloadKey, config]);
-
-  const handleAdd = () => {
-    const initialFields: Record<string, unknown> = {
-      [config.filterCol]: detectedIsRefList.current ? ['L', filterId] : filterId,
-    };
-    if (config.addDateCol) {
-      const now = new Date();
-      initialFields[config.addDateCol] = Math.floor(
-        Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 1000,
-      );
-    }
-    push(config.addScreen, { initialFields });
-  };
-
-  const handleEdit = (item: TimelineItem) => {
-    const typeLabel = item.types.join(', ');
-    const label = config.editLabelCol
-      ? typeLabel
-      : typeLabel || String(item.id);
-    push(config.editScreen, { editId: String(item.id), editLabel: label });
-  };
+  const handleAdd = (screen: string) => open(screen, {
+    initialFields: { ...linkFields, ...(config.addDateCol && { [config.addDateCol]: today() }) },
+  });
 
   const handleDelete = async (id: number) => {
-    if (!config.deletedCol) return;
-    await updateRecord(config.table, id, { [config.deletedCol]: true });
-    setReloadKey((k) => k + 1);
+    if (!deletedCol) return;
+    try {
+      await updateRecord(config.table, id, { [deletedCol]: true });
+      reload();
+    } catch { /* reported by GristProvider */ }
   };
 
   return (
-    <div className="timeline-section">
-      <hr className="section-divider" />
-      <div className="section-title">
-        <Icon name={config.icon} />
-        {config.title}
-        {!config.readOnly && (
-          <button type="button" className="section-title__add" onClick={handleAdd}>
-            <Icon name="add" />
-          </button>
-        )}
-      </div>
-      {!loading && items.length === 0 && (
-        <div className="timeline-empty">{config.emptyMessage ?? 'Aucun élément'}</div>
-      )}
-      {!loading && items.length > 0 && (
-        <div className="timeline">
-          {items.map((item, index) => (
-            <div
-              key={item.id}
-              className={['timeline__item', menuOpenId === item.id ? 'timeline__item--menu-open' : ''].filter(Boolean).join(' ')}
-              onClick={() => handleEdit(item)}
-            >
-              <div className="timeline__marker">
-                <span className="timeline__dot" />
-                {index < items.length - 1 && <span className="timeline__line" />}
-              </div>
-              <div className="timeline__content">
-                <div className="timeline__header">
-                  <span className="timeline__date">{item.date || 'Non datée'}</span>
-                  <div className="timeline__header-right">
-                    {item.types.length > 0 && (
-                      <div className="timeline__types">
-                        {item.types.map((t) => (
-                          <span key={t} className="timeline__type">{t}</span>
-                        ))}
-                      </div>
-                    )}
-                    {config.deletedCol && (
-                      <div className="timeline__menu-wrap">
-                        <Menu
-                          open={menuOpenId === item.id}
-                          onOpenChange={(open) => setMenuOpenId(open ? item.id : null)}
-                          align="end"
-                          trigger={
-                            <button
-                              type="button"
-                              className="timeline__action-btn"
-                              onClick={(e) => e.stopPropagation()}
-                              aria-label="Plus d'options"
-                            >
-                              <Icon name="more_horiz" />
-                            </button>
-                          }
-                        >
-                          <MenuItem icon="delete" danger onSelect={() => handleDelete(item.id)}>
-                            Supprimer
-                          </MenuItem>
-                        </Menu>
-                      </div>
-                    )}
-                  </div>
-                </div>
-                {index === 0 && item.detail && (
-                  <div className="timeline__detail">
-                    <Icon name="arrow_forward" />
-                    <span>{stripMarkdown(item.detail)}</span>
-                  </div>
-                )}
-              </div>
+    <RelatedSection
+      icon={config.icon}
+      title={config.title}
+      count={items?.length ?? null}
+      failed={failed}
+      emptyMessage={config.emptyMessage}
+      onAdd={addScreen && !config.readOnly ? () => handleAdd(addScreen) : undefined}
+    >
+      <div className="timeline">
+        {items?.map((item, index) => (
+          <div
+            key={item.id}
+            className={`timeline__item${menuOpenId === item.id ? ' timeline__item--menu-open' : ''}`}
+            onClick={() => open(config.editScreen, { editId: String(item.id), editLabel: item.types.join(', ') })}
+          >
+            <div className="timeline__marker">
+              <span className="timeline__dot" />
+              {index < items.length - 1 && <span className="timeline__line" />}
             </div>
-          ))}
-        </div>
-      )}
-    </div>
+            <div className="timeline__content">
+              <div className="timeline__header">
+                <span className="timeline__date">{item.date || 'Non datée'}</span>
+                <div className="timeline__header-right">
+                  {item.types.length > 0 && (
+                    <div className="timeline__types">
+                      {item.types.map((t) => (
+                        <span key={t} className="timeline__type">{t}</span>
+                      ))}
+                    </div>
+                  )}
+                  {deletedCol && (
+                    <div className="timeline__menu-wrap">
+                      <Menu
+                        open={menuOpenId === item.id}
+                        onOpenChange={(open) => setMenuOpenId(open ? item.id : null)}
+                        align="end"
+                        trigger={
+                          <button
+                            type="button"
+                            className="timeline__action-btn"
+                            onClick={(e) => e.stopPropagation()}
+                            aria-label="Plus d'options"
+                          >
+                            <Icon name="more_horiz" />
+                          </button>
+                        }
+                      >
+                        <MenuItem icon="delete" danger onSelect={() => void handleDelete(item.id)}>
+                          Supprimer
+                        </MenuItem>
+                      </Menu>
+                    </div>
+                  )}
+                </div>
+              </div>
+              {index === 0 && item.detail && (
+                <div className="timeline__detail">
+                  <Icon name="arrow_forward" />
+                  <span>{stripMarkdown(item.detail)}</span>
+                </div>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    </RelatedSection>
   );
 }

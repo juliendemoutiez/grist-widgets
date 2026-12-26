@@ -1,173 +1,94 @@
 import './ListSection.scss';
-import { useEffect, useRef, useState } from 'react';
-import { Avatar, Icon, useColumnMeta, useGrist, useNavigation } from '@lib';
-import type { ListConfig } from '@lib';
-
-interface ListItem {
-  id: number;
-  title: string;
-  subtitle: string;
-  badge: string;
-  mail: string;
-  url: string;
-}
-
-interface ListProps {
-  config: ListConfig;
-  filterId: number;
-}
-
-const asText = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+import { useMemo } from 'react';
+import { Avatar, Icon, useNavigation } from '@lib';
+import type { ListConfig } from '../../config/types';
+import type { SubFormProps } from '../../FormScreen/FormScreen';
+import { asText } from '../relatedRows';
+import { RelatedSection } from '../RelatedSection';
+import { useRelatedRows } from '../useRelatedRows';
 
 const asHref = (url: string) => (/^https?:\/\//i.test(url) ? url : `https://${url}`);
 
-export function ListSection({ config, filterId }: ListProps) {
-  const { fetchTable } = useGrist();
-  const { push, stack } = useNavigation();
-  const columnMeta = useColumnMeta(config.table);
-  const [items, setItems] = useState<ListItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [reloadKey, setReloadKey] = useState(0);
+export function ListSection({ config, recordId }: { config: ListConfig; recordId: number }) {
+  const { push } = useNavigation();
+  const { rows, failed, columnMeta, linkFields } = useRelatedRows(config, recordId);
 
-  // Reload when a sub-form pops: the item may have been edited or created there.
-  const prevStackLen = useRef(stack.length);
-  useEffect(() => {
-    if (stack.length < prevStackLen.current) setReloadKey((k) => k + 1);
-    prevStackLen.current = stack.length;
-  }, [stack.length]);
+  const items = useMemo(() => {
+    const text = (row: Record<string, unknown>, colId?: string) => (colId ? asText(row[colId]) : '');
+    return rows
+      ?.map((row) => ({
+        id: row.id,
+        title: text(row, config.titleCol),
+        subtitle: text(row, config.subtitleCol),
+        badge: text(row, config.badgeCol),
+        mail: text(row, config.mailCol),
+        url: text(row, config.urlCol),
+      }))
+      .sort((a, b) => a.title.localeCompare(b.title, 'fr'));
+  }, [rows, config]);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    (async () => {
-      setLoading(true);
-      try {
-        const table = await fetchTable(config.table);
-        const ids = table.id;
-        const filterVals = table[config.filterCol];
-
-        if (!filterVals) {
-          console.warn(
-            `[List] Column "${config.filterCol}" not found in table "${config.table}".`,
-            'Available columns:', Object.keys(table).join(', '),
-          );
-          if (!cancelled) setItems([]);
-          return;
-        }
-
-        const column = (colId?: string) => (colId ? table[colId] : undefined);
-        const titles = column(config.titleCol);
-        const subtitles = column(config.subtitleCol);
-        const badges = column(config.badgeCol);
-        const mails = column(config.mailCol);
-        const urls = column(config.urlCol);
-
-        const matched: ListItem[] = [];
-        for (let i = 0; i < ids.length; i++) {
-          const ref = filterVals[i];
-          const matches = config.refType === 'RefList'
-            ? Array.isArray(ref) && ref[0] === 'L' && ref.includes(filterId)
-            : ref === filterId;
-          if (!matches) continue;
-
-          matched.push({
-            id: ids[i],
-            title: asText(titles?.[i]),
-            subtitle: asText(subtitles?.[i]),
-            badge: asText(badges?.[i]),
-            mail: asText(mails?.[i]),
-            url: asText(urls?.[i]),
-          });
-        }
-
-        matched.sort((a, b) => a.title.localeCompare(b.title, 'fr'));
-
-        if (!cancelled) setItems(matched);
-      } catch (err) {
-        console.warn(`[List] Failed to fetch ${config.table}:`, err);
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    })();
-
-    return () => { cancelled = true; };
-  }, [filterId, fetchTable, reloadKey, config]);
-
-  const handleAdd = () => {
-    if (!config.addScreen) return;
-    push(config.addScreen, {
-      initialFields: { [config.filterCol]: config.refType === 'RefList' ? ['L', filterId] : filterId },
-    });
-  };
-
-  const handleEdit = (item: ListItem) => {
-    push(config.editScreen, { editId: String(item.id), editLabel: item.title });
-  };
-
+  const open = (screen: string, props: SubFormProps) => push(screen, { ...props });
+  const { addScreen } = config;
   const badgeOptions = config.badgeCol ? columnMeta?.[config.badgeCol]?.widgetOptions?.choiceOptions : undefined;
 
   return (
-    <div className="list-section">
-      <hr className="section-divider" />
-      <div className="section-title">
-        <Icon name={config.icon} />
-        {config.title}
-        {!loading && items.length > 0 && <span className="list-section__count">{items.length}</span>}
-        {config.addScreen && (
-          <button type="button" className="section-title__add" onClick={handleAdd} aria-label="Ajouter">
-            <Icon name="add" />
-          </button>
-        )}
-      </div>
-      {!loading && items.length === 0 && (
-        <div className="list-empty">{config.emptyMessage ?? 'Aucun élément'}</div>
-      )}
-      {!loading && items.length > 0 && (
-        <div className="list-section__items">
-          {items.map((item) => {
-            const colors = badgeOptions?.[item.badge];
-            return (
-              <div key={item.id} className="list-item" onClick={() => handleEdit(item)}>
-                <Avatar fullName={item.title || '?'} size="small" />
-                <div className="list-item__text">
-                  <span className="list-item__title">{item.title || 'Sans nom'}</span>
-                  {item.subtitle && <span className="list-item__subtitle">{item.subtitle}</span>}
-                </div>
-                {item.badge && (
-                  <span
-                    className="list-item__badge"
-                    style={colors?.fillColor ? { backgroundColor: colors.fillColor, color: colors.textColor } : undefined}
-                  >
-                    {item.badge}
-                  </span>
-                )}
-                {item.mail && (
-                  <a
-                    href={`mailto:${item.mail}`}
-                    className="list-item__action"
-                    title={item.mail}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Icon name="mail" />
-                  </a>
-                )}
-                {item.url && (
-                  <a
-                    href={asHref(item.url)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="list-item__action"
-                    title={item.url}
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <Icon name="link" />
-                  </a>
-                )}
+    <RelatedSection
+      icon={config.icon}
+      title={config.title}
+      count={items?.length ?? null}
+      showCount
+      failed={failed}
+      emptyMessage={config.emptyMessage}
+      onAdd={addScreen ? () => open(addScreen, { initialFields: linkFields }) : undefined}
+    >
+      <div className="list-section__items">
+        {items?.map((item) => {
+          const colors = badgeOptions?.[item.badge];
+          return (
+            <div
+              key={item.id}
+              className="list-item"
+              onClick={() => open(config.editScreen, { editId: String(item.id), editLabel: item.title })}
+            >
+              <Avatar fullName={item.title || '?'} size="small" />
+              <div className="list-item__text">
+                <span className="list-item__title">{item.title || 'Sans nom'}</span>
+                {item.subtitle && <span className="list-item__subtitle">{item.subtitle}</span>}
               </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+              {item.badge && (
+                <span
+                  className="list-item__badge"
+                  style={colors?.fillColor ? { backgroundColor: colors.fillColor, color: colors.textColor } : undefined}
+                >
+                  {item.badge}
+                </span>
+              )}
+              {item.mail && (
+                <a
+                  href={`mailto:${item.mail}`}
+                  className="list-item__action"
+                  title={item.mail}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Icon name="mail" />
+                </a>
+              )}
+              {item.url && (
+                <a
+                  href={asHref(item.url)}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="list-item__action"
+                  title={item.url}
+                  onClick={(e) => e.stopPropagation()}
+                >
+                  <Icon name="link" />
+                </a>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </RelatedSection>
   );
 }
