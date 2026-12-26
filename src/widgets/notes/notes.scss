@@ -354,7 +354,8 @@ div#root {
   }
 
   &__nav-drop-end {
-    height: 0;
+    height: 8px; // a drop target needs a height
+    flex-shrink: 0;
     position: relative;
     margin-top: -2px;
 
@@ -453,6 +454,10 @@ div#root {
 
     &--saved {
       color: var(--text-green);
+    }
+
+    &--error {
+      color: var(--text-error);
     }
   }
 
@@ -849,14 +854,4 @@ div#root {
       color: var(--text-primary);
     }
   }
-}
-
-// ─── Bubble menu ────────────────────────────────────────────────────────────
-
-.rte-bubble__divider {
-  width: 1px;
-  height: 18px;
-  background: var(--bg-muted);
-  margin: 0 2px;
-  flex-shrink: 0;
 }

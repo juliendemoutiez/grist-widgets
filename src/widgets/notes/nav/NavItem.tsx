@@ -1,7 +1,8 @@
 import React from 'react';
 import type { RowRecord } from 'grist-plugin-api';
 import { Icon, Menu, MenuItem } from '@lib';
-import { ICON_COL, TYPE_COL, TITLE_COL, T_NOTE, itemIcon } from './constants';
+import { ICON_COL, TYPE_COL, TITLE_COL, T_NOTE, itemIcon } from '../constants';
+import { groupKeyOf } from './useNoteDrag';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -22,9 +23,9 @@ export interface NavTreeHandlers {
   onExpandToggle: (id: number) => void;
   onDragStart: (e: React.DragEvent, id: number) => void;
   onDragEnd: () => void;
-  onDragOverItem: (e: React.DragEvent, item: RowRecord, group: RowRecord[], groupKey: string) => void;
-  onDropItem: (e: React.DragEvent, item: RowRecord, group: RowRecord[], groupKey: string) => void;
-  onDragOverEnd: (e: React.DragEvent, groupKey: string, list: RowRecord[]) => void;
+  onDragOverItem: (e: React.DragEvent, item: RowRecord, groupKey: string) => void;
+  onDropItem: (e: React.DragEvent, item: RowRecord, group: RowRecord[]) => void;
+  onDragOverEnd: (e: React.DragEvent, groupKey: string) => void;
   onDropEnd: (e: React.DragEvent, groupKey: string, list: RowRecord[]) => void;
   onMenuOpen: (id: number) => void;
   onMenuClose: () => void;
@@ -41,7 +42,7 @@ export function NavDropEnd({ groupKey, list, ts, th }: {
   return (
     <div
       className={`notes__nav-drop-end${isActive ? ' notes__nav-drop-end--active' : ''}`}
-      onDragOver={(e) => th.onDragOverEnd(e, groupKey, list)}
+      onDragOver={(e) => th.onDragOverEnd(e, groupKey)}
       onDrop={(e) => th.onDropEnd(e, groupKey, list)}
     />
   );
@@ -55,7 +56,7 @@ export function NavItem({ item, group, groupKey, depth = 0, ts, th }: {
 }) {
   const children      = ts.treeChildren(item.id);
   const hasChildren   = children.length > 0;
-  const childGroupKey = `children-${item.id}`;
+  const childGroupKey = groupKeyOf(item.id);
 
   const isActive     = ts.selectedId === item.id;
   const isExpanded   = ts.expandedFolders.has(item.id);
@@ -79,8 +80,8 @@ export function NavItem({ item, group, groupKey, depth = 0, ts, th }: {
         draggable
         onDragStart={(e) => th.onDragStart(e, item.id)}
         onDragEnd={th.onDragEnd}
-        onDragOver={(e) => th.onDragOverItem(e, item, group, groupKey)}
-        onDrop={(e) => th.onDropItem(e, item, group, groupKey)}
+        onDragOver={(e) => th.onDragOverItem(e, item, groupKey)}
+        onDrop={(e) => th.onDropItem(e, item, group)}
       >
         <span
           className="notes__nav-icon-wrap"

@@ -1,16 +1,21 @@
 import './notes.scss';
-import React, { useState, useMemo, useEffect, useRef, useCallback } from 'react';
+import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
 import type { RowRecord } from 'grist-plugin-api';
-import { Icon, Tooltip, useGrist } from '@lib';
+import { gristTsToDate, Icon, Tooltip, useGrist } from '@lib';
 import {
-  TITLE_COL, CONTENT_COL, ICON_COL, TYPE_COL, PARENT_COL,
-  ORDER_COL, STATUS_COL, CREATED_COL, IS_EXPANDED_COL,
-  T_NOTE, T_DAILY, S_ARCHIVED, S_DELETED, S_ACTIVE, DEFAULT_ICON,
-  itemIcon,
+  TITLE_COL, CONTENT_COL, ICON_COL, TYPE_COL, STATUS_COL, CREATED_COL, IS_EXPANDED_COL,
+  T_NOTE, S_ARCHIVED, S_DELETED, itemIcon,
 } from './constants';
-import { NavItem, NavDropEnd } from './NavItem';
-import type { NavTreeState, NavTreeHandlers } from './NavItem';
-import { ItemEditor } from './ItemEditor';
+import {
+  buildChildrenMap, collectSubtree, getArchivedChildren, getArchivedRoots, getDailyNotes, getRoots, getTreeChildren,
+} from './nav/noteTree';
+import { useNoteActions } from './hooks/useNoteActions';
+import { useNoteDrag } from './nav/useNoteDrag';
+import { useSaveStatus } from './hooks/useSaveStatus';
+import type { SaveStatus } from './hooks/useSaveStatus';
+import { NavItem, NavDropEnd } from './nav/NavItem';
+import type { NavTreeState, NavTreeHandlers } from './nav/NavItem';
+import { ItemEditor } from './editor/ItemEditor';
 
 // ─── Static views ─────────────────────────────────────────────────────────────
 
@@ -21,366 +26,135 @@ const STATIC_VIEWS = [
 ];
 type ViewId = typeof STATIC_VIEWS[number]['id'];
 
-function formatDate(ts: unknown): string {
-  if (!ts) return '';
-  const d         = new Date(Number(ts) * 1000);
-  const now       = new Date();
-  const today     = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  const yesterday = today - 86_400_000;
-  const item      = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  if (item === today)     return "Aujourd'hui";
-  if (item === yesterday) return 'Hier';
+const SAVE_STATUS: Record<Exclude<SaveStatus, 'idle'>, { icon: string; label: string }> = {
+  saving: { icon: 'sync',         label: 'Enregistrement…' },
+  saved:  { icon: 'check_circle', label: 'Enregistré'      },
+  error:  { icon: 'close',        label: 'Non enregistré'  },
+};
+
+function formatDay(value: unknown): string {
+  const d = gristTsToDate(value);
+  if (!d) return '';
+  const now = new Date();
+  const yesterday = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
+  if (d.toDateString() === now.toDateString()) return "Aujourd'hui";
+  if (d.toDateString() === yesterday.toDateString()) return 'Hier';
   return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** Run an action from an event handler. GristProvider has already reported a failed write. */
+function run(action: Promise<unknown>) {
+  action.catch(() => {});
 }
 
 // ─── Main widget ──────────────────────────────────────────────────────────────
 
 export function NotesWidget() {
-  const {
-    allRecords, record,
-    createLinkedRecord, updateLinkedRecord,
-    setCursorPos, setSelectedRows, fetchCurrentTable,
-  } = useGrist();
+  const { allRecords, record, updateLinkedRecord, setCursorPos, setSelectedRows, fetchCurrentTable } = useGrist();
 
-  const [activeView, setActiveView]             = useState<ViewId>('notes');
-  const [selectedId, setSelectedId]             = useState<number | null>(null);
-  const [focusEndKey, setFocusEndKey]           = useState(0);
-  const [sidebarOpen, setSidebarOpen]           = useState(false);
-  const [menuOpenId, setMenuOpenId]             = useState<number | null>(null);
+  const [activeView, setActiveView]   = useState<ViewId>('notes');
+  const [selectedId, setSelectedId]   = useState<number | null>(null);
+  // Asks the editor of one note to focus its end; a new key repeats the request.
+  const [focusEnd, setFocusEnd]       = useState<{ id: number; key: number } | null>(null);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [menuOpenId, setMenuOpenId]   = useState<number | null>(null);
+  const { saveStatus, trackSave }     = useSaveStatus();
 
-  const draggingIdRef = useRef<number | null>(null);
-  const [draggingId, setDraggingId]             = useState<number | null>(null);
-  const [dropBeforeId, setDropBeforeId]         = useState<number | 'end' | null>(null);
-  const [dropGroup, setDropGroup]               = useState<string | null>(null);
-  const [folderDropTarget, setFolderDropTarget] = useState<number | null>(null);
+  // Follow the row selected in Grist
+  const recordId = record?.id;
+  useEffect(() => {
+    if (!recordId) return;
+    setSelectedId(recordId);
+    setFocusEnd((prev) => (prev?.id === recordId ? prev : null));
+  }, [recordId]);
 
-  // Local expanded set — initialized once via fetchCurrentTable (which returns ALL columns,
-  // including hidden ones that onRecords/allRecords omits), then updated optimistically.
-  const [localExpanded, setLocalExpanded] = useState<Set<number> | null>(null);
+  // ── Expanded folders ───────────────────────────────────────────────────────
+  // Initialized once via fetchCurrentTable (which returns ALL columns, including hidden ones
+  // that onRecords/allRecords omits), then updated optimistically.
+
+  const [expandedFolders, setExpandedFolders] = useState<Set<number>>(() => new Set());
   const expandedInitRef = useRef(false);
   useEffect(() => {
     if (expandedInitRef.current) return;
     expandedInitRef.current = true;
     fetchCurrentTable()
-      .then((rows) => setLocalExpanded(new Set(rows.filter((r) => r[IS_EXPANDED_COL]).map((r) => r.id))))
-      .catch(() => setLocalExpanded(new Set()));
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  const expandedFolders = localExpanded ?? new Set<number>();
+      .then((rows) => setExpandedFolders(new Set(rows.filter((r) => r[IS_EXPANDED_COL]).map((r) => r.id))))
+      .catch(() => {});
+  }, [fetchCurrentTable]);
 
-  const persistExpand = useCallback((id: number, expanded: boolean) => {
-    void updateLinkedRecord(id, { [IS_EXPANDED_COL]: expanded });
-  }, [updateLinkedRecord]);
-
-  const setExpanded = useCallback((id: number, expanded: boolean) => {
-    setLocalExpanded((prev) => {
-      const s = new Set(prev ?? []);
-      if (expanded) s.add(id); else s.delete(id);
-      return s;
+  const setExpanded = (id: number, expanded: boolean) => {
+    setExpandedFolders((prev) => {
+      const next = new Set(prev);
+      if (expanded) next.add(id); else next.delete(id);
+      return next;
     });
-    persistExpand(id, expanded);
-  }, [persistExpand]);
-
-  // Keep allRecords in a ref so stable drag callbacks always see the latest value
-  const allRecordsRef = useRef(allRecords);
-  useEffect(() => { allRecordsRef.current = allRecords; }, [allRecords]);
-
-  useEffect(() => {
-    if (record?.id && record.id !== selectedId) setSelectedId(record.id);
-  }, [record?.id]);
+    // Silent: a reader without write access may still unfold notes.
+    run(updateLinkedRecord(id, { [IS_EXPANDED_COL]: expanded }, { silent: true }));
+  };
 
   // ── Derived data ───────────────────────────────────────────────────────────
 
-  const rootItems = useMemo(
-    () =>
-      [...allRecords.filter(
-        (r) =>
-          !Number(r[PARENT_COL]) &&
-          r[STATUS_COL] !== S_ARCHIVED &&
-          r[STATUS_COL] !== S_DELETED &&
-          r[TYPE_COL] !== T_DAILY,
-      )].sort((a, b) => ((a[ORDER_COL] as number) || 0) - ((b[ORDER_COL] as number) || 0)),
-    [allRecords],
-  );
+  const childrenMap       = useMemo(() => buildChildrenMap(allRecords), [allRecords]);
+  const rootItems         = useMemo(() => getRoots(allRecords), [allRecords]);
+  const dailyItems        = useMemo(() => getDailyNotes(allRecords), [allRecords]);
+  const archivedRootItems = useMemo(() => getArchivedRoots(allRecords), [allRecords]);
+  const treeChildren      = useCallback((id: number) => getTreeChildren(childrenMap, id), [childrenMap]);
+  const selectedRecord    = useMemo(() => allRecords.find((r) => r.id === selectedId) ?? null, [allRecords, selectedId]);
 
-  const childrenMap = useMemo(() => {
-    const map = new Map<number, RowRecord[]>();
-    for (const r of allRecords) {
-      if (r[PARENT_COL]) {
-        const pid = Number(r[PARENT_COL]);
-        if (!map.has(pid)) map.set(pid, []);
-        map.get(pid)!.push(r);
-      }
-    }
-    for (const [, list] of map) {
-      list.sort((a, b) => ((a[ORDER_COL] as number) || 0) - ((b[ORDER_COL] as number) || 0));
-    }
-    return map;
-  }, [allRecords]);
+  // ── Actions ────────────────────────────────────────────────────────────────
 
-  const treeChildren = useCallback(
-    (folderId: number) =>
-      (childrenMap.get(folderId) ?? []).filter(
-        (r) => r[STATUS_COL] !== S_ARCHIVED && r[STATUS_COL] !== S_DELETED && r[TYPE_COL] !== T_DAILY,
-      ),
-    [childrenMap],
-  );
+  const actions = useNoteActions(allRecords, rootItems, childrenMap);
 
-  const dailyItems = useMemo(
-    () =>
-      [...allRecords.filter((r) => r[TYPE_COL] === T_DAILY && r[STATUS_COL] !== S_DELETED)].sort(
-        (a, b) => ((b[CREATED_COL] as number) || 0) - ((a[CREATED_COL] as number) || 0),
-      ),
-    [allRecords],
-  );
-
-  const archivedRootItems = useMemo(() => {
-    const archivedIds = new Set(allRecords.filter((r) => r[STATUS_COL] === S_ARCHIVED).map((r) => r.id));
-    return allRecords
-      .filter((r) => r[STATUS_COL] === S_ARCHIVED && !archivedIds.has(Number(r[PARENT_COL])))
-      .sort((a, b) => ((a[ORDER_COL] as number) || 0) - ((b[ORDER_COL] as number) || 0));
-  }, [allRecords]);
-
-  const archivedChildren = useCallback(
-    (id: number) =>
-      (childrenMap.get(id) ?? [])
-        .filter((r) => r[STATUS_COL] === S_ARCHIVED)
-        .sort((a, b) => ((a[ORDER_COL] as number) || 0) - ((b[ORDER_COL] as number) || 0)),
-    [childrenMap],
-  );
-
-  const selectedRecord = useMemo(
-    () => (selectedId ? (allRecords.find((r) => r.id === selectedId) ?? null) : null),
-    [allRecords, selectedId],
-  );
-
-  const selectedStatus   = String(selectedRecord?.[STATUS_COL] ?? '');
-  const selectedArchived = selectedStatus === S_ARCHIVED;
-  const selectedDeleted  = selectedStatus === S_DELETED;
-
-  const getGroup = useCallback((r: RowRecord): { key: string; list: RowRecord[] } => {
-    const pid = Number(r[PARENT_COL]) || 0;
-    if (!pid) return { key: 'root', list: rootItems };
-    return { key: `children-${pid}`, list: childrenMap.get(pid) ?? [] };
-  }, [rootItems, childrenMap]);
-
-  // ── Handlers ───────────────────────────────────────────────────────────────
-
-  const handleSelect = async (id: number) => {
+  const selectNote = async (id: number, atEnd = false) => {
     setSelectedId(id);
+    setFocusEnd((prev) => (atEnd ? { id, key: (prev?.key ?? 0) + 1 } : null));
+    setSidebarOpen(false);
     await setCursorPos(id);
     await setSelectedRows([id]);
   };
 
-  const handleNewNote = async (parentId?: number) => {
-    const siblings = parentId ? (childrenMap.get(parentId) ?? []) : rootItems;
-    const maxOrder = siblings.reduce((m, r) => Math.max(m, (r[ORDER_COL] as number) || 0), 0);
-    const id = await createLinkedRecord({
-      [TITLE_COL]:   '',
-      [CONTENT_COL]: '',
-      [TYPE_COL]:    T_NOTE,
-      [ICON_COL]:    DEFAULT_ICON,
-      [STATUS_COL]:  S_ACTIVE,
-      [PARENT_COL]:  parentId ?? 0,
-      [ORDER_COL]:   maxOrder + 10,
-    });
-    if (id) {
-      if (parentId) setExpanded(parentId, true);
-      await handleSelect(id);
-    }
+  const createNote = async (parentId?: number) => {
+    const id = await actions.createNote(parentId);
+    if (parentId) setExpanded(parentId, true);
+    await selectNote(id);
   };
 
-  const handleNewDaily = async () => {
-    const now  = new Date();
-    const dd   = String(now.getDate()).padStart(2, '0');
-    const mm   = String(now.getMonth() + 1).padStart(2, '0');
-    const yyyy = now.getFullYear();
-    const todayTitle = `${dd}-${mm}-${yyyy}`;
-    const existing = allRecords.find(
-      (r) => r[TYPE_COL] === T_DAILY && r[TITLE_COL] === todayTitle && r[STATUS_COL] !== S_DELETED,
-    );
+  const openDaily = async () => {
     setActiveView('daily');
-    if (existing) {
-      setFocusEndKey((k) => k + 1);
-      await handleSelect(existing.id);
-    } else {
-      const id = await createLinkedRecord({ [TITLE_COL]: todayTitle, [CONTENT_COL]: '', [TYPE_COL]: T_DAILY });
-      if (id) await handleSelect(id);
-    }
+    const { id, existed } = await actions.openDaily();
+    await selectNote(id, existed);
   };
 
-  // saveStatus: pendingSavesRef counter prevents concurrent saves from clobbering each other
-  const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved'>('idle');
-  const pendingSavesRef = useRef(0);
-  const saveTimerRef    = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const trackSave = useCallback(async (fn: () => Promise<void>) => {
-    if (saveTimerRef.current) { clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
-    pendingSavesRef.current += 1;
-    setSaveStatus('saving');
-    try {
-      await fn();
-    } catch { /* ignore */ } finally {
-      pendingSavesRef.current -= 1;
-      if (pendingSavesRef.current === 0) {
-        setSaveStatus('saved');
-        saveTimerRef.current = setTimeout(() => setSaveStatus('idle'), 2000);
-      }
-    }
-  }, []);
-
-  const canEdit = selectedId !== null && !selectedDeleted;
-
-  const handleSaveTitle   = (title: string)   => { if (canEdit) void trackSave(() => updateLinkedRecord(selectedId, { [TITLE_COL]:   title   })); };
-  const handleSaveContent = (content: string) => { if (canEdit) void trackSave(() => updateLinkedRecord(selectedId, { [CONTENT_COL]: content })); };
-  const handleSaveIcon    = (icon: string)    => { if (canEdit) void trackSave(() => updateLinkedRecord(selectedId, { [ICON_COL]:    icon    })); };
-
-  // Archiving / deleting cascades to the whole subtree so children never
-  // outlive the parent they are shown under.
-  const setStatusRecursive = async (id: number, status: string) => {
+  const changeStatus = async (id: number, status: string) => {
     setMenuOpenId(null);
-    const ids: number[] = [];
-    const collect = (nodeId: number) => {
-      ids.push(nodeId);
-      for (const child of childrenMap.get(nodeId) ?? []) collect(child.id);
-    };
-    collect(id);
-    if (selectedId !== null && ids.includes(selectedId)) setSelectedId(null);
-    for (const nid of ids) await updateLinkedRecord(nid, { [STATUS_COL]: status });
+    await actions.setStatus(id, status);
+    const affected = collectSubtree(childrenMap, id);
+    setSelectedId((current) => (current !== null && affected.includes(current) ? null : current));
   };
 
-  const handleArchive = (id: number) => setStatusRecursive(id, S_ARCHIVED);
-  const handleDelete  = (id: number) => setStatusRecursive(id, S_DELETED);
+  const saveField = (id: number, colId: string) => (value: string) =>
+    trackSave(() => updateLinkedRecord(id, { [colId]: value }));
 
-  const handleReorder = async (draggedId: number, insertBeforeId: number | null, group: RowRecord[]) => {
-    const without = group.filter((r) => r.id !== draggedId);
-    const dragged = group.find((r) => r.id === draggedId);
-    if (!dragged) return;
-    const list = [...without];
-    const idx  = insertBeforeId === null ? list.length : list.findIndex((r) => r.id === insertBeforeId);
-    list.splice(idx === -1 ? list.length : idx, 0, dragged);
-    for (const [i, r] of list.entries()) await updateLinkedRecord(r.id, { [ORDER_COL]: (i + 1) * 10 });
-  };
-
-  const handleMoveUnder = async (itemId: number, newParentId: number) => {
-    const maxOrder = (childrenMap.get(newParentId) ?? []).reduce((m, r) => Math.max(m, (r[ORDER_COL] as number) || 0), 0);
-    await updateLinkedRecord(itemId, { [PARENT_COL]: newParentId, [ORDER_COL]: maxOrder + 10 });
-    setExpanded(newParentId, true);
-  };
-
-  const handleMoveToRoot = async (itemId: number) => {
-    const maxOrder = rootItems.reduce((m, r) => Math.max(m, (r[ORDER_COL] as number) || 0), 0);
-    await updateLinkedRecord(itemId, { [PARENT_COL]: 0, [ORDER_COL]: maxOrder + 10 });
-  };
-
-  const handleMoveBefore = async (draggedId: number, targetItem: RowRecord, targetGroup: RowRecord[]) => {
-    const newParentId = Number(targetItem[PARENT_COL]) || 0;
-    const without = targetGroup.filter((r) => r.id !== draggedId);
-    const list = [...without];
-    list.splice(without.findIndex((r) => r.id === targetItem.id), 0, { id: draggedId } as RowRecord);
-    await updateLinkedRecord(draggedId, { [PARENT_COL]: newParentId });
-    for (const [i, r] of list.entries()) await updateLinkedRecord(r.id, { [ORDER_COL]: (i + 1) * 10 });
-  };
-
-  // ── Stable drag / drop callbacks ────────────────────────────────────────────
-  // handlersRef lets the stable useCallback closures always call the latest version
-  // of handlers that depend on frequently-changing derived data (rootItems, childrenMap…)
-
-  const handlersRef = useRef({ handleReorder, handleMoveBefore, handleMoveUnder, handleMoveToRoot, getGroup });
-  handlersRef.current = { handleReorder, handleMoveBefore, handleMoveUnder, handleMoveToRoot, getGroup };
-
-  const clearDrag = useCallback(() => {
-    draggingIdRef.current = null;
-    setDraggingId(null); setDropBeforeId(null); setDropGroup(null); setFolderDropTarget(null);
-  }, []);
-
-  const handleDragStart = useCallback((e: React.DragEvent, id: number) => {
-    e.dataTransfer.effectAllowed = 'move';
-    draggingIdRef.current = id;
-    setDraggingId(id);
-  }, []);
-
-  const handleDragOverItem = useCallback((e: React.DragEvent, item: RowRecord, _group: RowRecord[], groupKey: string) => {
-    const cid = draggingIdRef.current;
-    if (cid === null || cid === item.id || !allRecordsRef.current.find((r) => r.id === cid)) return;
-    e.preventDefault();
-    const rect = (e.currentTarget as HTMLElement).getBoundingClientRect();
-    if ((e.clientY - rect.top) < rect.height / 2) {
-      setDropBeforeId(item.id); setDropGroup(groupKey); setFolderDropTarget(null);
-    } else {
-      setFolderDropTarget(item.id); setDropBeforeId(null); setDropGroup(null);
-    }
-  }, []);
-
-  const handleDropItem = useCallback((e: React.DragEvent, item: RowRecord, group: RowRecord[], groupKey: string) => {
-    e.preventDefault();
-    const cid = draggingIdRef.current;
-    if (cid === null || cid === item.id) { clearDrag(); return; }
-    const dragged = allRecordsRef.current.find((r) => r.id === cid);
-    if (!dragged) { clearDrag(); return; }
-    const inTopHalf = (e.clientY - (e.currentTarget as HTMLElement).getBoundingClientRect().top) < (e.currentTarget as HTMLElement).getBoundingClientRect().height / 2;
-    const g = handlersRef.current.getGroup(dragged);
-    if (inTopHalf) {
-      if (g.key === groupKey) void handlersRef.current.handleReorder(cid, item.id, group);
-      else void handlersRef.current.handleMoveBefore(cid, item, group);
-    } else {
-      void handlersRef.current.handleMoveUnder(cid, item.id);
-    }
-    clearDrag();
-  }, [clearDrag]);
-
-  const handleDragOverEnd = useCallback((e: React.DragEvent, groupKey: string, _list: RowRecord[]) => {
-    const cid = draggingIdRef.current;
-    if (cid === null) return;
-    const dragged = allRecordsRef.current.find((r) => r.id === cid);
-    if (!dragged) return;
-    const g = handlersRef.current.getGroup(dragged);
-    if (g.key === groupKey || (groupKey === 'root' && g.key !== 'root')) {
-      e.preventDefault();
-      setDropBeforeId('end'); setDropGroup(groupKey); setFolderDropTarget(null);
-    }
-  }, []);
-
-  const handleDropEnd = useCallback((e: React.DragEvent, groupKey: string, list: RowRecord[]) => {
-    e.preventDefault();
-    const cid = draggingIdRef.current;
-    if (cid === null) { clearDrag(); return; }
-    const dragged = allRecordsRef.current.find((r) => r.id === cid);
-    if (!dragged) { clearDrag(); return; }
-    const g = handlersRef.current.getGroup(dragged);
-    if (g.key === groupKey)       void handlersRef.current.handleReorder(cid, null, list);
-    else if (groupKey === 'root') void handlersRef.current.handleMoveToRoot(cid);
-    clearDrag();
-  }, [clearDrag]);
-
-  const handleExpandToggle = useCallback((id: number) => {
-    setExpanded(id, !expandedFolders.has(id));
-  }, [setExpanded, expandedFolders]);
-
-  const handleMenuOpen  = useCallback((id: number) => { setMenuOpenId(id); }, []);
-  const handleMenuClose = useCallback(() => { setMenuOpenId(null); }, []);
+  const drag = useNoteDrag(allRecords, childrenMap, {
+    onPlace: (id, beforeId, list, parentId) => run(actions.placeInList(id, beforeId, list, parentId)),
+    onMoveUnder: (id, parentId) => run(actions.moveUnder(id, parentId).then(() => {
+      if (parentId) setExpanded(parentId, true);
+    })),
+  });
 
   // ── Nav tree context objects ────────────────────────────────────────────────
 
-  const ts: NavTreeState = {
-    selectedId, expandedFolders, draggingId,
-    dropBeforeId, dropGroup, folderDropTarget,
-    menuOpenId, treeChildren,
-  };
+  const ts: NavTreeState = { selectedId, expandedFolders, menuOpenId, treeChildren, ...drag.state };
 
   const th: NavTreeHandlers = {
-    onSelect:       (id) => void handleSelect(id),
-    onNewNote:      (parentId) => void handleNewNote(parentId),
-    onExpandToggle: handleExpandToggle,
-    onDragStart:    handleDragStart,
-    onDragEnd:      clearDrag,
-    onDragOverItem: handleDragOverItem,
-    onDropItem:     handleDropItem,
-    onDragOverEnd:  handleDragOverEnd,
-    onDropEnd:      handleDropEnd,
-    onMenuOpen:     handleMenuOpen,
-    onMenuClose:    handleMenuClose,
-    onArchive:      (id) => void handleArchive(id),
-    onDelete:       (id) => void handleDelete(id),
+    ...drag.handlers,
+    onSelect:       (id) => run(selectNote(id)),
+    onNewNote:      (parentId) => run(createNote(parentId)),
+    onExpandToggle: (id) => setExpanded(id, !expandedFolders.has(id)),
+    onMenuOpen:     setMenuOpenId,
+    onMenuClose:    () => setMenuOpenId(null),
+    onArchive:      (id) => run(changeStatus(id, S_ARCHIVED)),
+    onDelete:       (id) => run(changeStatus(id, S_DELETED)),
   };
 
   // ── Render helpers ─────────────────────────────────────────────────────────
@@ -388,14 +162,14 @@ export function NotesWidget() {
   const renderArchivedItem = (item: RowRecord, depth = 0): React.ReactNode => {
     const isActive    = selectedId === item.id;
     const isExpanded  = expandedFolders.has(item.id);
-    const children    = archivedChildren(item.id);
+    const children    = getArchivedChildren(childrenMap, item.id);
     const hasChildren = children.length > 0;
     return (
       <React.Fragment key={item.id}>
         <div
           className={['notes__nav-item', 'notes__nav-item--no-actions', isActive ? 'notes__nav-item--active' : '', hasChildren ? 'notes__nav-item--has-children' : ''].filter(Boolean).join(' ')}
           style={depth > 0 ? { paddingLeft: `${0.75 + depth * 0.75}rem` } : undefined}
-          onClick={() => void handleSelect(item.id)}
+          onClick={() => run(selectNote(item.id))}
         >
           <span
             className="notes__nav-icon-wrap"
@@ -424,7 +198,7 @@ export function NotesWidget() {
     <div
       key={item.id}
       className={`notes__nav-item${selectedId === item.id ? ' notes__nav-item--active' : ''}`}
-      onClick={() => void handleSelect(item.id)}
+      onClick={() => run(selectNote(item.id))}
     >
       <Icon name={itemIcon(String(item[TYPE_COL] ?? T_NOTE))} className="notes__nav-icon" />
       <div className="notes__nav-flat-meta">
@@ -437,7 +211,7 @@ export function NotesWidget() {
   const renderNotesContent = () => {
     if (activeView === 'daily') {
       if (dailyItems.length === 0) return <div className="notes__empty-list">Aucune note daily</div>;
-      return <>{dailyItems.map((r) => renderFlatItem(r, formatDate(r[CREATED_COL])))}</>;
+      return <>{dailyItems.map((r) => renderFlatItem(r, formatDay(r[CREATED_COL])))}</>;
     }
     if (activeView === 'archive') {
       if (archivedRootItems.length === 0) return <div className="notes__empty-list">Aucun élément archivé</div>;
@@ -467,12 +241,12 @@ export function NotesWidget() {
               {STATIC_VIEWS.find((v) => v.id === activeView)?.label}
             </span>
             {activeView === 'notes' && (
-              <button className="notes__nav-section-btn" onClick={() => void handleNewNote()} title="Nouvelle note">
+              <button className="notes__nav-section-btn" onClick={() => run(createNote())} title="Nouvelle note">
                 <Icon name="add" />
               </button>
             )}
             {activeView === 'daily' && (
-              <button className="notes__nav-section-btn" onClick={() => void handleNewDaily()} title="Nouvelle daily note">
+              <button className="notes__nav-section-btn" onClick={() => run(openDaily())} title="Nouvelle daily note">
                 <Icon name="add" />
               </button>
             )}
@@ -492,7 +266,7 @@ export function NotesWidget() {
               </button>
             </Tooltip>
           ))}
-          <button className="notes__daily-create-btn" onClick={() => void handleNewDaily()} title="Nouvelle daily note">
+          <button className="notes__daily-create-btn" onClick={() => run(openDaily())} title="Nouvelle daily note">
             <Icon name="calendar_today" />
           </button>
         </div>
@@ -502,8 +276,8 @@ export function NotesWidget() {
       <main className="notes__main">
         {saveStatus !== 'idle' && (
           <div className={`notes__save-status notes__save-status--${saveStatus}`}>
-            <Icon name={saveStatus === 'saving' ? 'sync' : 'check_circle'} />
-            {saveStatus === 'saving' ? 'Enregistrement…' : 'Enregistré'}
+            <Icon name={SAVE_STATUS[saveStatus].icon} />
+            {SAVE_STATUS[saveStatus].label}
           </div>
         )}
         {selectedRecord ? (
@@ -511,14 +285,14 @@ export function NotesWidget() {
             key={selectedRecord.id}
             item={selectedRecord}
             allRecords={allRecords}
-            onSaveTitle={handleSaveTitle}
-            onSaveContent={handleSaveContent}
-            onSaveIcon={handleSaveIcon}
-            onNavigate={(id) => void handleSelect(id)}
+            onSaveTitle={saveField(selectedRecord.id, TITLE_COL)}
+            onSaveContent={saveField(selectedRecord.id, CONTENT_COL)}
+            onSaveIcon={saveField(selectedRecord.id, ICON_COL)}
+            onNavigate={(id) => run(selectNote(id))}
             onOpenSidebar={() => setSidebarOpen(true)}
-            focusEndKey={focusEndKey}
-            isArchived={selectedArchived}
-            isDeleted={selectedDeleted}
+            focusEndKey={focusEnd?.id === selectedRecord.id ? focusEnd.key : 0}
+            isArchived={selectedRecord[STATUS_COL] === S_ARCHIVED}
+            isDeleted={selectedRecord[STATUS_COL] === S_DELETED}
           />
         ) : (
           <div className="notes__no-selection">
@@ -527,7 +301,7 @@ export function NotesWidget() {
             </button>
             <Icon name="edit_note" className="notes__no-selection-icon" />
             <p>Sélectionnez une note ou créez-en une nouvelle</p>
-            <button className="notes__create-btn" onClick={() => void handleNewNote()}>
+            <button className="notes__create-btn" onClick={() => run(createNote())}>
               <Icon name="add" />
               Nouvelle note
             </button>
