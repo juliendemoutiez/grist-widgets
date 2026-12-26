@@ -104,7 +104,7 @@ export function ListSection({ config, filterId }: ListProps) {
     push(config.editScreen, { editId: String(item.id), editLabel: item.title });
   };
 
-  const badgeOptions = config.badgeCol ? columnMeta[config.badgeCol]?.widgetOptions?.choiceOptions : undefined;
+  const badgeOptions = config.badgeCol ? columnMeta?.[config.badgeCol]?.widgetOptions?.choiceOptions : undefined;
 
   return (
     <div className="list-section">

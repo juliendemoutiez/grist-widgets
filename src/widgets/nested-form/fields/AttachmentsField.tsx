@@ -1,13 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { Icon, useGrist, decodeRefList } from '@lib';
 import type { AttachmentMeta } from '@lib';
-
-interface AttachmentsFieldProps {
-  value: unknown;
-  onChange: (value: unknown) => void;
-  onBlur?: () => void;
-  readOnly?: boolean;
-}
+import type { FieldProps } from './types';
+import { StaticValue } from './StaticValue';
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} o`;
@@ -20,7 +15,7 @@ function formatSize(bytes: number): string {
  * (button or drag-and-drop) and remove them from the cell.
  * Removing only unlinks the file from the cell; Grist cleans up unused attachments itself.
  */
-export function AttachmentsField({ value, onChange, onBlur, readOnly }: AttachmentsFieldProps) {
+export function AttachmentsField({ value, onChange, onSave, readOnly }: FieldProps) {
   const { uploadAttachments, fetchAttachmentsMeta, getAttachmentUrl } = useGrist();
   const ids = decodeRefList(value);
   const idsKey = ids.join(',');
@@ -53,7 +48,7 @@ export function AttachmentsField({ value, onChange, onBlur, readOnly }: Attachme
         return next;
       });
       onChange(['L', ...ids, ...newIds]);
-      onBlur?.();
+      onSave();
     } catch (err) {
       console.warn('[AttachmentsField] Upload failed:', err);
       setError("L'envoi du fichier a échoué.");
@@ -65,7 +60,7 @@ export function AttachmentsField({ value, onChange, onBlur, readOnly }: Attachme
   const remove = (id: number) => {
     const rest = ids.filter((x) => x !== id);
     onChange(rest.length > 0 ? ['L', ...rest] : null);
-    onBlur?.();
+    onSave();
   };
 
   const download = (id: number) => {
@@ -95,7 +90,7 @@ export function AttachmentsField({ value, onChange, onBlur, readOnly }: Attachme
 
   return (
     <div className={`attachments${dragOver ? ' attachments--drag-over' : ''}`} {...dropProps}>
-      {ids.length === 0 && readOnly && <span className="meta-row__value-static">{'—'}</span>}
+      {ids.length === 0 && readOnly && <StaticValue />}
       {ids.map((id) => {
         const m = meta[id];
         return (

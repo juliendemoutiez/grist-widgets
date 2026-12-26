@@ -2,9 +2,10 @@ import './FormScreen.scss';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { gristTsToDate, Icon, useColumnMeta, useGrist, useNavigation, useReadOnlyFields, useRelativeDate } from '@lib';
-import type { FormConfig, ColumnMeta } from '@lib';
+import type { FieldDef, FormConfig } from '@lib';
 import { FormShell } from '../FormShell/FormShell';
-import { FormField } from '../FormField/FormField';
+import { FormField } from '../fields/FormField';
+import { useCreateChoice } from '../fields/useCreateChoice';
 import { formTitle } from '../record/formTitle';
 import { useRecord } from '../record/useRecord';
 import type { Values } from '../record/recordStore';
@@ -66,9 +67,10 @@ function parseAlert(raw: string): { type: AlertType; message: string } {
 }
 
 export function FormScreen({ config, mode, isActive, subForm = {}, children }: FormScreenProps) {
-  const { record: selected, createRecord, setCursorPos, updateColumnWidgetOptions } = useGrist();
+  const { record: selected, createRecord, setCursorPos } = useGrist();
   const { push, pop, resetToRoot } = useNavigation();
-  const columnMeta = useColumnMeta(config.table);
+  const loadedMeta = useColumnMeta(config.table);
+  const { columnMeta, createChoice } = useCreateChoice(config.table, loadedMeta);
   const readOnlyFields = useReadOnlyFields(config.table);
   const titleReadOnly = config.titleReadOnly || readOnlyFields.has(config.titleColId);
 
@@ -133,18 +135,19 @@ export function FormScreen({ config, mode, isActive, subForm = {}, children }: F
     pop();
   };
 
-  const handleRefAdd = (colId: string, screen: string) => {
-    if (key === null) return;
+  const handleRefAdd = ({ colId, refAddScreen }: FieldDef) => {
+    if (key === null || !refAddScreen) return;
     const isList = (columnMeta[colId]?.type ?? '').startsWith('RefList:');
     const props: SubFormProps = {
       onCreated: (id) => void store.addReference(key, colId, id, isList),
     };
-    push(screen, { ...props });
+    push(refAddScreen, { ...props });
   };
 
-  const handleRefEdit = (screen: string, value: string, label: string) => {
-    const props: SubFormProps = { editId: value, editLabel: label };
-    push(screen, { ...props });
+  const handleRefOpen = ({ refEditScreen }: FieldDef, id: string, label: string) => {
+    if (!refEditScreen) return;
+    const props: SubFormProps = { editId: id, editLabel: label };
+    push(refEditScreen, { ...props });
   };
 
   const handleNewRecord = async () => {
@@ -153,20 +156,6 @@ export function FormScreen({ config, mode, isActive, subForm = {}, children }: F
       await new Promise((r) => setTimeout(r, 300)); // Grist needs the row in its view to select it
       await setCursorPos(id);
     } catch { /* reported by GristProvider */ }
-  };
-
-  // columnMeta is loaded once, so after a choice is created it no longer reflects the column.
-  // Keep the options we last wrote so a second creation doesn't erase the first one.
-  const writtenOptions = useRef<Record<string, NonNullable<ColumnMeta['widgetOptions']>>>({});
-  const createChoice = async (colId: string, label: string, color?: { fillColor: string; textColor: string }) => {
-    const current = writtenOptions.current[colId] ?? columnMeta[colId]?.widgetOptions ?? {};
-    const next = {
-      ...current,
-      choices: [...(current.choices ?? []), label],
-      choiceOptions: { ...current.choiceOptions, ...(color && { [label]: color }) },
-    };
-    writtenOptions.current[colId] = next;
-    await updateColumnWidgetOptions(config.table, colId, next);
   };
 
   // ── Render ─────────────────────────────────────────────────────────────────
@@ -211,30 +200,23 @@ export function FormScreen({ config, mode, isActive, subForm = {}, children }: F
             <span>{alert.message}</span>
           </div>
         )}
-        {/* Not before the record is loaded: adding to a list that looks empty would replace it */}
-        {key !== null && !state.loadFailed && (
+        {/* Not before the column types are known, nor before the record is loaded: adding to a list that looks empty would replace it */}
+        {key !== null && !state.loadFailed && loadedMeta && (
           <>
             <div className="meta-section">
               {config.fields.map((f) => (
                 <FormField
                   key={f.colId}
-                  icon={f.icon}
-                  label={f.label}
+                  field={f}
                   value={values[f.colId]}
                   onChange={(v) => store.edit(key, f.colId, v)}
-                  onBlur={() => void store.save(key, f.colId)}
+                  onSave={() => void store.save(key, f.colId)}
                   columnMeta={columnMeta[f.colId]}
-                  onCreateChoice={f.createChoice ? (label, color) => createChoice(f.colId, label, color) : undefined}
-                  addLabel={f.addLabel}
-                  onAdd={f.refAddScreen ? () => handleRefAdd(f.colId, f.refAddScreen!) : undefined}
-                  onClickSelected={f.refEditScreen ? (v, label) => handleRefEdit(f.refEditScreen!, v, label) : undefined}
-                  refReloadTrigger={refReloadKey}
                   readOnly={f.readOnly || readOnlyFields.has(f.colId)}
-                  required={f.required}
-                  avatar={f.avatar}
-                  transform={f.transform}
-                  refLabelCol={f.refLabelCol}
-                  mailto={f.mailto}
+                  onCreateChoice={(label) => createChoice(f.colId, label)}
+                  onAddRef={() => handleRefAdd(f)}
+                  onOpenRef={(id, label) => handleRefOpen(f, id, label)}
+                  refReloadKey={refReloadKey}
                 />
               ))}
             </div>

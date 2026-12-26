@@ -31,84 +31,67 @@ function parseWidgetOptions(raw: string | undefined): ColumnMeta['widgetOptions'
   }
 }
 
+type FetchTable = (tableId: string) => Promise<Record<string, unknown[]>>;
+
+/** Metadata of the columns whose row satisfies `belongs`. */
+function buildMap(
+  columns: { colIds: unknown[]; types: unknown[]; widgetOptions: unknown[] },
+  belongs: (index: number) => boolean,
+): Record<string, ColumnMeta> {
+  const map: Record<string, ColumnMeta> = {};
+  columns.colIds.forEach((colId, i) => {
+    if (!belongs(i)) return;
+    map[colId as string] = {
+      colId: colId as string,
+      type: columns.types[i] as string,
+      widgetOptions: parseWidgetOptions(columns.widgetOptions[i] as string | undefined),
+    };
+  });
+  return map;
+}
+
+async function readFromGrist(fetchTable: FetchTable, tableId: string) {
+  const [cols, tables] = await Promise.all([fetchTable('_grist_Tables_column'), fetchTable('_grist_Tables')]);
+  const tableIdx = tables.tableId.indexOf(tableId);
+  if (tableIdx === -1) console.warn(`[useColumnMeta] Table "${tableId}" not found`);
+  const parentId = tables.id[tableIdx];
+  return buildMap(
+    { colIds: cols.colId, types: cols.type, widgetOptions: cols.widgetOptions },
+    (i) => tableIdx !== -1 && cols.parentId[i] === parentId,
+  );
+}
+
+async function readFromMirror(fetchTable: FetchTable, tableId: string) {
+  const mirror = await fetchTable(FALLBACK_TABLE);
+  const map = buildMap(
+    { colIds: mirror.Col_id, types: mirror.Type, widgetOptions: mirror.Widget_options },
+    (i) => mirror.Table_id[i] === tableId,
+  );
+  if (Object.keys(map).length === 0) console.warn(`[useColumnMeta] ${FALLBACK_TABLE} has no rows for "${tableId}"`);
+  return map;
+}
+
 /**
- * Fetches _grist_Tables_column + _grist_Tables once and returns
- * a map of column metadata keyed by `tableId.colId`.
+ * Column metadata of a table, keyed by column id. null while it loads, and an empty map when
+ * neither Grist's metadata nor the mirror table can be read.
  */
-export function useColumnMeta(tableId: string) {
+export function useColumnMeta(tableId: string): Record<string, ColumnMeta> | null {
   const { fetchTable } = useGrist();
-  const [metaMap, setMetaMap] = useState<Record<string, ColumnMeta>>({});
+  const [metaMap, setMetaMap] = useState<Record<string, ColumnMeta> | null>(null);
 
   useEffect(() => {
-    (async () => {
-      try {
-        const [cols, tables] = await Promise.all([
-          fetchTable('_grist_Tables_column'),
-          fetchTable('_grist_Tables'),
-        ]);
-
-        // Find the parent table's internal id
-        const tableIdx = (tables.tableId as string[]).indexOf(tableId);
-        if (tableIdx === -1) {
-          console.warn(`[useColumnMeta] Table "${tableId}" not found`);
-          return;
-        }
-        const parentId = tables.id[tableIdx];
-
-        const colIds = cols.colId as string[];
-        const parentIds = cols.parentId as number[];
-        const types = cols.type as string[];
-        const widgetOptionsCols = cols.widgetOptions as string[];
-
-        const map: Record<string, ColumnMeta> = {};
-
-        for (let i = 0; i < colIds.length; i++) {
-          if (parentIds[i] !== parentId) continue;
-
-          map[colIds[i]] = {
-            colId: colIds[i],
-            type: types[i],
-            widgetOptions: parseWidgetOptions(widgetOptionsCols[i]),
-          };
-        }
-
-        console.log('[useColumnMeta] Loaded columns for', tableId, ':', Object.entries(map).map(([k, v]) => `${k}(${v.type})`).join(', '));
-        setMetaMap(map);
-      } catch (err) {
-        console.warn('[useColumnMeta] Failed to fetch column metadata:', err);
-
-        // Access rules can deny the metadata tables. Fall back to the mirror.
-        try {
-          const mirror = await fetchTable(FALLBACK_TABLE);
-          const tableIds = mirror.Table_id as string[];
-          const colIds = mirror.Col_id as string[];
-          const types = mirror.Type as string[];
-          const widgetOptionsCols = mirror.Widget_options as string[];
-
-          const map: Record<string, ColumnMeta> = {};
-
-          for (let i = 0; i < colIds.length; i++) {
-            if (tableIds[i] !== tableId) continue;
-
-            map[colIds[i]] = {
-              colId: colIds[i],
-              type: types[i],
-              widgetOptions: parseWidgetOptions(widgetOptionsCols[i]),
-            };
-          }
-
-          if (Object.keys(map).length === 0) {
-            console.warn(`[useColumnMeta] ${FALLBACK_TABLE} has no rows for "${tableId}"`);
-            return;
-          }
-
-          console.log(`[useColumnMeta] Loaded columns for ${tableId} from ${FALLBACK_TABLE}:`, Object.entries(map).map(([k, v]) => `${k}(${v.type})`).join(', '));
-          setMetaMap(map);
-        } catch (fallbackErr) {
-          console.warn(`[useColumnMeta] ${FALLBACK_TABLE} unavailable too:`, fallbackErr);
-        }
-      }
-    })();
+    let cancelled = false;
+    readFromGrist(fetchTable, tableId)
+      .catch((err) => {
+        console.warn('[useColumnMeta] Metadata tables unavailable, reading the mirror:', err);
+        return readFromMirror(fetchTable, tableId);
+      })
+      .catch((err): Record<string, ColumnMeta> => {
+        console.warn(`[useColumnMeta] ${FALLBACK_TABLE} unavailable too:`, err);
+        return {};
+      })
+      .then((map) => { if (!cancelled) setMetaMap(map); });
+    return () => { cancelled = true; };
   }, [fetchTable, tableId]);
 
   return metaMap;
