@@ -1,0 +1,1 @@
+function e(t,c,l){const r=t.map(a=>a.id);if(l===c)return r;const n=r.filter(a=>a!==c),s=l===null?-1:n.indexOf(l);return n.splice(s===-1?n.length:s,0,c),n}function i(t){t.catch(()=>{})}export{e as p,i as r};
