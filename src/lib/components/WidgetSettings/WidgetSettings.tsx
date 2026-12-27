@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../../ui/Button';
 import { useGrist } from '../../contexts/GristContext';
-import './widget-settings.scss';
+import './WidgetSettings.scss';
 
 interface WidgetSettingsProps {
   title: string;

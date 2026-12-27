@@ -1,6 +1,6 @@
 import * as RadixMenu from '@radix-ui/react-dropdown-menu';
 import type { ReactElement, ReactNode } from 'react';
-import './menu.scss';
+import './Menu.scss';
 import { Icon } from './Icon';
 
 interface MenuProps {

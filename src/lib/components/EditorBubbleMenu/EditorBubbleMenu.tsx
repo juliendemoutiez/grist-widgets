@@ -1,4 +1,4 @@
-import './editor-bubble-menu.scss';
+import './EditorBubbleMenu.scss';
 import { useEditorState } from '@tiptap/react';
 import type { Editor } from '@tiptap/react';
 import { BubbleMenu } from '@tiptap/react/menus';

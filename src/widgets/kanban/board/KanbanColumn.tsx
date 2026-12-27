@@ -1,7 +1,7 @@
 import './KanbanColumn.scss';
 import type { RowRecord } from 'grist-plugin-api';
-import type { KanbanColumns } from '../types';
-import { KanbanCard } from '../KanbanCard/KanbanCard';
+import type { KanbanColumns } from '../config/types';
+import { KanbanCard } from './KanbanCard';
 
 interface KanbanColumnProps {
   status: string;

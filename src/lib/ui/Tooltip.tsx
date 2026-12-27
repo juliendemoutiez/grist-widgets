@@ -1,6 +1,6 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip';
 import type { ReactElement } from 'react';
-import './tooltip.scss';
+import './Tooltip.scss';
 
 export { Provider as TooltipProvider } from '@radix-ui/react-tooltip';
 

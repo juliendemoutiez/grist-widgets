@@ -1,4 +1,4 @@
-import './write-error-notice.scss';
+import './WriteErrorNotice.scss';
 import { Icon } from '../../ui/Icon';
 
 /** Tells the user a change did not reach Grist. Rendered by GristProvider for every widget. */

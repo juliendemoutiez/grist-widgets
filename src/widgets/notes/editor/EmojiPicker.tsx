@@ -1,3 +1,4 @@
+import './EmojiPicker.scss';
 import { useEffect, useRef, useState } from 'react';
 import { COMMON_EMOJIS, DEFAULT_ICON } from '../constants';
 

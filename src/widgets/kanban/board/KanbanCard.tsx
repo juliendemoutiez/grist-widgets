@@ -1,7 +1,7 @@
 import './KanbanCard.scss';
 import type { RowRecord } from 'grist-plugin-api';
 import { Avatar, Icon, formatCellValue, formatDate, isBeforeToday } from '@lib';
-import type { KanbanColumns } from '../types';
+import type { KanbanColumns } from '../config/types';
 
 interface KanbanCardProps {
   record: RowRecord;

@@ -1,8 +1,8 @@
 import './KanbanBoard.scss';
 import { useRef, useState } from 'react';
 import { useGrist } from '@lib';
-import { KanbanColumn } from '../KanbanColumn/KanbanColumn';
-import type { KanbanColumns } from '../types';
+import { KanbanColumn } from './KanbanColumn';
+import type { KanbanColumns } from '../config/types';
 
 interface KanbanBoardProps {
   statuses: readonly string[];

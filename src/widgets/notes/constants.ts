@@ -1,3 +1,5 @@
+import type { RowRecord } from 'grist-plugin-api';
+
 // ─── Column names ─────────────────────────────────────────────────────────────
 
 export const TITLE_COL       = 'Title';
@@ -33,3 +35,5 @@ export function itemIcon(type: string): string {
   if (type === T_DAILY) return 'today';
   return 'description';
 }
+
+export const noteTitle = (item: RowRecord) => String(item[TITLE_COL] ?? '') || 'Sans titre';

@@ -1,7 +1,8 @@
 import React from 'react';
 import type { RowRecord } from 'grist-plugin-api';
 import { Icon, Menu, MenuItem } from '@lib';
-import { ICON_COL, TYPE_COL, TITLE_COL, T_NOTE, itemIcon } from '../constants';
+import { noteTitle } from '../constants';
+import { NavIcon } from './NavIcon';
 import { groupKeyOf } from './useNoteDrag';
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -83,24 +84,8 @@ export function NavItem({ item, group, groupKey, depth = 0, ts, th }: {
         onDragOver={(e) => th.onDragOverItem(e, item, groupKey)}
         onDrop={(e) => th.onDropItem(e, item, group)}
       >
-        <span
-          className="notes__nav-icon-wrap"
-          onClick={hasChildren ? (e) => { e.stopPropagation(); th.onExpandToggle(item.id); } : undefined}
-        >
-          {item[ICON_COL] ? (
-            <span className="notes__nav-icon notes__nav-icon--note notes__nav-icon--emoji">
-              {String(item[ICON_COL])}
-            </span>
-          ) : (
-            <Icon name={itemIcon(String(item[TYPE_COL] ?? T_NOTE))} className="notes__nav-icon notes__nav-icon--note" />
-          )}
-          {hasChildren && (
-            <Icon name={isExpanded ? 'expand_more' : 'chevron_right'} className="notes__nav-icon notes__nav-icon--caret" />
-          )}
-        </span>
-        <span className="notes__nav-label">
-          {String(item[TITLE_COL] ?? '') || 'Sans titre'}
-        </span>
+        <NavIcon item={item} hasChildren={hasChildren} isExpanded={isExpanded} onToggle={() => th.onExpandToggle(item.id)} />
+        <span className="notes__nav-label">{noteTitle(item)}</span>
         <button
           className="notes__note-add-sub"
           onClick={(e) => { e.stopPropagation(); th.onNewNote(item.id); }}

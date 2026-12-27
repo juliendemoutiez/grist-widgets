@@ -1,3 +1,4 @@
+import './NoteMentionList.scss';
 import React, { useEffect, useState } from 'react';
 import type { RowRecord } from 'grist-plugin-api';
 import { Icon } from '@lib';

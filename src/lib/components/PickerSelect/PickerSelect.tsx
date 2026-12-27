@@ -1,14 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
-import { createPortal } from 'react-dom';
+import './PickerSelect.scss';
+import { useState } from 'react';
 import { Avatar } from '../../ui/Avatar';
-import './picker-select.scss';
 import { Icon } from '../../ui/Icon';
+import { Popover } from '../../ui/Popover';
 
 export interface PickerOption {
   value: string;
   label: string;
-  /** @deprecated Use fillColor/textColor instead */
-  color?: string;
   fillColor?: string;
   textColor?: string;
 }
@@ -20,11 +18,11 @@ interface CommonProps {
   onAdd?: () => void;
   /** When provided, shows a "Créer 'xxx'" option for unrecognized search text. */
   onCreate?: (label: string) => void;
+  /** The options are records of another table. */
   relation?: boolean;
+  /** Open a selected record. */
   onClickSelected?: (value: string) => void;
   avatar?: boolean;
-  defaultOpen?: boolean;
-  onClose?: () => void;
 }
 
 interface SingleProps extends CommonProps {
@@ -41,287 +39,185 @@ interface MultiProps extends CommonProps {
 
 type PickerSelectProps = SingleProps | MultiProps;
 
-/** Build inline style for a color chip from a PickerOption. */
-function chipStyle(opt: PickerOption): CSSProperties {
-  if (opt.fillColor || opt.textColor) {
-    return {
-      backgroundColor: opt.fillColor || '#f0f0f0',
-      color: opt.textColor || '#333',
-    };
-  }
-  // Legacy single-color fallback
-  if (opt.color) {
-    return { backgroundColor: `${opt.color}1a`, color: opt.color };
-  }
-  return { backgroundColor: '#f0f0f0', color: '#333' };
+// ─── Chip ─────────────────────────────────────────────────────────────────────
+
+interface OptionChipProps {
+  option: PickerOption;
+  relation?: boolean;
+  avatar?: boolean;
+  /** Show the link icon of a relation; clicking it calls `onOpen` when provided. */
+  link?: boolean;
+  onOpen?: () => void;
 }
 
-function hasColor(opt: PickerOption): boolean {
-  return !!(opt.fillColor || opt.textColor || opt.color);
-}
-
-export function PickerSelect(props: PickerSelectProps) {
-  const { options, placeholder = 'Choisir...', defaultOpen, onClose } = props;
-  const isMulti = props.mode === 'multi';
-
-  const [open, setOpen] = useState(false);
-  const [search, setSearch] = useState('');
-  const [dropdownStyle, setDropdownStyle] = useState<CSSProperties>({ position: 'fixed', visibility: 'hidden' });
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const dropdownRef = useRef<HTMLDivElement>(null);
-  const searchRef = useRef<HTMLInputElement>(null);
-
-  const filtered = options.filter((o) =>
-    o.label.toLowerCase().includes(search.toLowerCase()),
-  );
-
-  const canCreate =
-    props.onCreate != null &&
-    search.trim().length > 0 &&
-    !options.some((o) => o.label.toLowerCase() === search.trim().toLowerCase());
-
-  const openDropdown = useCallback(() => {
-    if (triggerRef.current) {
-      const rect = triggerRef.current.getBoundingClientRect();
-      const width = 220;
-      const left = Math.min(rect.left, window.innerWidth - width - 4);
-      setDropdownStyle({
-        position: 'fixed',
-        top: rect.bottom + 2,
-        left: Math.max(0, left),
-        width,
-      });
-    }
-    setOpen(true);
-  }, []);
-
-  const closeDropdown = useCallback(() => {
-    setOpen(false);
-    onClose?.();
-  }, [onClose]);
-
-  // Open on mount if defaultOpen
-  useEffect(() => {
-    if (defaultOpen) openDropdown();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // Close on outside click
-  useEffect(() => {
-    if (!open) return;
-    function handleClick(e: MouseEvent) {
-      const target = e.target as Node;
-      if (
-        containerRef.current && !containerRef.current.contains(target) &&
-        dropdownRef.current && !dropdownRef.current.contains(target)
-      ) {
-        closeDropdown();
-      }
-    }
-    document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
-  }, [open, closeDropdown]);
-
-  // Close on Escape
-  useEffect(() => {
-    if (!open) return;
-    function handleKey(e: KeyboardEvent) {
-      if (e.key === 'Escape') closeDropdown();
-    }
-    document.addEventListener('keydown', handleKey);
-    return () => document.removeEventListener('keydown', handleKey);
-  }, [open, closeDropdown]);
-
-  // Auto-focus search on open
-  useEffect(() => {
-    if (open) {
-      setSearch('');
-      requestAnimationFrame(() => searchRef.current?.focus());
-    }
-  }, [open]);
-
-  const handleSelect = useCallback(
-    (value: string) => {
-      if (isMulti) {
-        const multiProps = props as MultiProps;
-        const current = multiProps.value;
-        if (current.includes(value)) {
-          multiProps.onChange(current.filter((v) => v !== value));
-        } else {
-          multiProps.onChange([...current, value]);
-        }
-      } else {
-        const singleProps = props as SingleProps;
-        singleProps.onChange(value);
-        closeDropdown();
-      }
-    },
-    [isMulti, props, closeDropdown],
-  );
-
-  // Determine what to show in the trigger
-  const renderTriggerContent = () => {
-    if (isMulti) {
-      const multiProps = props as MultiProps;
-      if (multiProps.value.length === 0) {
-        return <span className="picker-select__placeholder">{placeholder}</span>;
-      }
-      return (
-        <span className="picker-select__chips">
-          {multiProps.value.map((v) => {
-            const opt = options.find((o) => o.value === v);
-            const colored = opt && hasColor(opt);
-            if (props.relation) {
-              return (
-                <span key={v} className="picker-select__relation-chip">
-                  {props.onClickSelected && (
-                    <Icon name="link" className="picker-select__relation-link" onClick={(e) => { e.stopPropagation(); props.onClickSelected!(v); }} />
-                  )}
-                  {opt?.label ?? v}
-                </span>
-              );
-            }
-            return (
-              <span
-                key={v}
-                className={colored ? 'picker-select__color-chip' : 'picker-select__chip'}
-                style={colored ? chipStyle(opt) : undefined}
-              >
-                {opt?.label ?? v}
-              </span>
-            );
-          })}
-        </span>
-      );
-    }
-
-    const singleProps = props as SingleProps;
-    const selected = options.find((o) => o.value === singleProps.value);
-    if (!selected) {
-      return <span className="picker-select__placeholder">{placeholder}</span>;
-    }
-    if (props.relation) {
-      return (
-        <span className="picker-select__relation-chip">
-          {props.onClickSelected && (
-            <Icon name="link" className="picker-select__relation-link" onClick={(e) => { e.stopPropagation(); props.onClickSelected!(selected.value); }} />
-          )}
-          {selected.label}
-        </span>
-      );
-    }
-    if (hasColor(selected)) {
-      return (
-        <span className="picker-select__color-chip" style={chipStyle(selected)}>
-          {selected.label}
-        </span>
-      );
-    }
+function OptionChip({ option, relation, avatar, link, onOpen }: OptionChipProps) {
+  if (relation) {
     return (
-      <span className="picker-select__chip">
-        {props.avatar && <Avatar fullName={selected.label} size="xsmall" />}
-        {selected.label}
+      <span className="picker-select__relation-chip">
+        {link && (
+          <Icon
+            name="link"
+            className={onOpen && 'picker-select__relation-link'}
+            onClick={onOpen && ((e) => { e.stopPropagation(); onOpen(); })}
+          />
+        )}
+        {option.label}
       </span>
     );
+  }
+  if (option.fillColor || option.textColor) {
+    return (
+      <span
+        className="picker-select__color-chip"
+        style={{ backgroundColor: option.fillColor || '#f0f0f0', color: option.textColor || '#333' }}
+      >
+        {option.label}
+      </span>
+    );
+  }
+  return (
+    <span className="picker-select__chip">
+      {avatar && <Avatar fullName={option.label} size="xsmall" />}
+      {option.label}
+    </span>
+  );
+}
+
+// ─── Dropdown content ─────────────────────────────────────────────────────────
+
+/** Mounted only while the dropdown is open, so the search starts empty each time. */
+function PickerOptions({ onClose, ...props }: PickerSelectProps & { onClose: () => void }) {
+  const { options, onCreate, onAdd, addLabel = 'Ajouter', relation, avatar } = props;
+  const [search, setSearch] = useState('');
+
+  const isMulti = props.mode === 'multi';
+  const selected = props.mode === 'multi' ? props.value : props.value === undefined ? [] : [props.value];
+
+  const newLabel = search.trim();
+  const filtered = options.filter((o) => o.label.toLowerCase().includes(search.toLowerCase()));
+  const canCreate = onCreate !== undefined && newLabel !== ''
+    && !options.some((o) => o.label.toLowerCase() === newLabel.toLowerCase());
+
+  const pick = (value: string) => {
+    if (props.mode === 'multi') {
+      props.onChange(selected.includes(value) ? selected.filter((v) => v !== value) : [...selected, value]);
+    } else {
+      props.onChange(value);
+      onClose();
+    }
   };
 
-  const isSelected = (value: string) => {
-    if (isMulti) {
-      return (props as MultiProps).value.includes(value);
-    }
-    return (props as SingleProps).value === value;
+  const create = () => {
+    onCreate?.(newLabel);
+    setSearch('');
+    if (!isMulti) onClose();
   };
 
   return (
-    <div className={`picker-select ${open ? 'picker-select--open' : ''}`} ref={containerRef}>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="picker-select__trigger"
-        onClick={() => open ? closeDropdown() : openDropdown()}
-      >
-        {renderTriggerContent()}
-      </button>
-
-      {open && createPortal(
-        <div className="picker-select__dropdown" ref={dropdownRef} style={dropdownStyle}>
-          <div className="picker-select__search">
-            <Icon name="search" className="picker-select__search-icon" />
-            <input
-              ref={searchRef}
-              type="text"
-              className="picker-select__search-input"
-              placeholder="Rechercher..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </div>
-          <ul className="picker-select__list">
-            {!isMulti && (props as SingleProps).value != null && (
-              <li
-                className="picker-select__option picker-select__option--clear"
-                onClick={() => { (props as SingleProps).onChange(undefined); closeDropdown(); }}
-              >
-                <Icon name="close" />
-                Effacer
-              </li>
-            )}
-            {filtered.length === 0 && !canCreate ? (
-              <li className="picker-select__empty">Aucun résultat</li>
-            ) : (
-              filtered.map((opt) => (
-                <li
-                  key={opt.value}
-                  className={`picker-select__option ${isSelected(opt.value) ? 'picker-select__option--selected' : ''}`}
-                  onClick={() => handleSelect(opt.value)}
-                >
-                  {isMulti && (
-                    <span className={`picker-select__checkbox ${isSelected(opt.value) ? 'picker-select__checkbox--checked' : ''}`}>
-                      {isSelected(opt.value) && <Icon name="check" />}
-                    </span>
-                  )}
-                  {props.relation ? (
-                    <span className="picker-select__relation-chip">
-                      <Icon name="link" />
-                      {opt.label}
-                    </span>
-                  ) : hasColor(opt) ? (
-                    <span className="picker-select__color-chip" style={chipStyle(opt)}>
-                      {opt.label}
-                    </span>
-                  ) : (
-                    <span className="picker-select__chip">
-                      {props.avatar && <Avatar fullName={opt.label} size="xsmall" />}
-                      {opt.label}
-                    </span>
-                  )}
-                </li>
-              ))
-            )}
-            {canCreate && (
-              <li
-                className={`picker-select__option picker-select__option--create${filtered.length > 0 ? ' picker-select__option--create--bordered' : ''}`}
-                onClick={() => { props.onCreate!(search.trim()); setSearch(''); if (!isMulti) closeDropdown(); }}
-              >
-                <Icon name="add" />
-                Créer &ldquo;{search.trim()}&rdquo;
-              </li>
-            )}
-          </ul>
-          {props.onAdd && (
-            <button
-              type="button"
-              className="picker-select__add"
-              onClick={() => { props.onAdd!(); closeDropdown(); }}
+    <>
+      <div className="picker-select__search">
+        <Icon name="search" className="picker-select__search-icon" />
+        <input
+          type="text"
+          className="picker-select__search-input"
+          placeholder="Rechercher..."
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+      </div>
+      <ul className="picker-select__list">
+        {props.mode !== 'multi' && selected.length > 0 && (
+          <li
+            className="picker-select__option picker-select__option--clear"
+            onClick={() => { props.onChange(undefined); onClose(); }}
+          >
+            <Icon name="close" />
+            Effacer
+          </li>
+        )}
+        {filtered.length === 0 && !canCreate && <li className="picker-select__empty">Aucun résultat</li>}
+        {filtered.map((option) => {
+          const isSelected = selected.includes(option.value);
+          return (
+            <li
+              key={option.value}
+              className={`picker-select__option${isSelected ? ' picker-select__option--selected' : ''}`}
+              onClick={() => pick(option.value)}
             >
-              <Icon name="add" />
-              {props.addLabel ?? 'Ajouter'}
-            </button>
-          )}
-        </div>,
-        document.body,
+              {isMulti && (
+                <span className={`picker-select__checkbox${isSelected ? ' picker-select__checkbox--checked' : ''}`}>
+                  {isSelected && <Icon name="check" />}
+                </span>
+              )}
+              <OptionChip option={option} relation={relation} avatar={avatar} link />
+            </li>
+          );
+        })}
+        {canCreate && (
+          <li
+            className={`picker-select__option picker-select__option--create${filtered.length > 0 ? ' picker-select__option--create--bordered' : ''}`}
+            onClick={create}
+          >
+            <Icon name="add" />
+            Créer &ldquo;{newLabel}&rdquo;
+          </li>
+        )}
+      </ul>
+      {onAdd && (
+        <button type="button" className="picker-select__add" onClick={() => { onAdd(); onClose(); }}>
+          <Icon name="add" />
+          {addLabel}
+        </button>
       )}
+    </>
+  );
+}
+
+// ─── Select ───────────────────────────────────────────────────────────────────
+
+export function PickerSelect(props: PickerSelectProps) {
+  const { options, placeholder = 'Choisir...', relation, avatar, onClickSelected } = props;
+  const [open, setOpen] = useState(false);
+
+  const optionOf = (value: string) => options.find((o) => o.value === value);
+  const chipOf = (option: PickerOption) => (
+    <OptionChip
+      key={option.value}
+      option={option}
+      relation={relation}
+      avatar={avatar}
+      link={onClickSelected !== undefined}
+      onOpen={onClickSelected && (() => onClickSelected(option.value))}
+    />
+  );
+
+  const renderSelected = () => {
+    if (props.mode === 'multi') {
+      if (props.value.length === 0) return null;
+      return (
+        <span className="picker-select__chips">
+          {props.value.map((value) => chipOf(optionOf(value) ?? { value, label: value }))}
+        </span>
+      );
+    }
+    const option = props.value === undefined ? undefined : optionOf(props.value);
+    return option ? chipOf(option) : null;
+  };
+
+  return (
+    <div className="picker-select">
+      <Popover
+        open={open}
+        onOpenChange={setOpen}
+        width={220}
+        trigger={
+          <button type="button" className="picker-select__trigger">
+            {renderSelected() ?? <span className="picker-select__placeholder">{placeholder}</span>}
+          </button>
+        }
+      >
+        <PickerOptions {...props} onClose={() => setOpen(false)} />
+      </Popover>
     </div>
   );
 }

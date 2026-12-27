@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import instance from '../../../instances/ma-boussole-kanban.json';
+import instance from '../../../../instances/ma-boussole-kanban.json';
 import { isValidConfig, validateConfig } from './validateConfig';
 
 const columns = { status: 'Statut', title: 'Nom' };

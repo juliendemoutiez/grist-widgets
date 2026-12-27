@@ -66,7 +66,7 @@ src/
     utils/              encodage Grist (RefList, ChoiceList, dates, hyperliens), ordre des listes, sous-tâches
     hooks/              useColumnMeta, useReadOnlyFields, useRelativeDate
     components/         PickerSelect, DatePickerSelect, MarkdownEditor, WidgetSettings
-    ui/                 primitives sans dépendance (Menu, Tooltip, Avatar, Button)
+    ui/                 primitives sans dépendance (Menu, Popover, Tooltip, Avatar, Button)
     types.ts            types de navigation entre écrans
     index.ts            barrel exporté sous l'alias @lib (@lib/… vise un fichier précis, pour la logique testée sans React)
   styles/
@@ -79,7 +79,7 @@ src/
                         hooks/ (chargement, écritures, glisser-déposer)
     nested-form/        config/ (types, validation), record/ (chargement, enregistrement),
                         screen/, fields/ (un composant par type de colonne), sections/
-    kanban/
+    kanban/             board/ (tableau, colonnes, cartes), config/ (types, validation, réglages)
 ```
 
 L'UI repose sur des primitives [Radix](https://www.radix-ui.com/) sans style, habillées avec

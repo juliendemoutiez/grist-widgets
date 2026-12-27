@@ -1,4 +1,4 @@
-import './button.scss';
+import './Button.scss';
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   color?: 'brand' | 'neutral';

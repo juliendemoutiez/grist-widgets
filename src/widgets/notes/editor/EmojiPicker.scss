@@ -1,0 +1,67 @@
+.notes {
+  &__emoji-wrap {
+    position: relative;
+    flex-shrink: 0;
+    width: 2.75rem;
+  }
+
+  &__emoji-btn {
+    width: 2.75rem;
+    height: 2.75rem;
+    flex-shrink: 0;
+    border: none;
+    background: transparent;
+    border-radius: 0.5rem;
+    font-size: 1.875rem;
+    line-height: 1;
+    overflow: hidden;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.15s;
+
+    &:hover,
+    &--open {
+      background: var(--bg-subtle);
+    }
+  }
+
+  &__emoji-picker {
+    position: absolute;
+    top: calc(100% + 6px);
+    left: 0;
+    z-index: 200;
+    background: var(--bg-surface);
+    border: 1px solid var(--bg-muted);
+    border-radius: 0.625rem;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.12);
+    padding: 0.375rem;
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 2px;
+  }
+
+  &__emoji-option {
+    width: 2.125rem;
+    height: 2.125rem;
+    border: none;
+    background: transparent;
+    border-radius: 0.375rem;
+    font-size: 1.125rem;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: background-color 0.1s, transform 0.1s;
+
+    &:hover {
+      background: var(--bg-subtle);
+      transform: scale(1.15);
+    }
+
+    &--active {
+      background: var(--bg-muted);
+    }
+  }
+}

@@ -1,0 +1,9 @@
+.ui-popover {
+  z-index: 9999;
+  background: var(--bg-surface);
+  border: 1px solid var(--bg-muted);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-menu);
+  overflow: hidden;
+  outline: none;
+}

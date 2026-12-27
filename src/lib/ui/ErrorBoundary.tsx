@@ -1,6 +1,6 @@
 import { Component } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
-import './error-boundary.scss';
+import './ErrorBoundary.scss';
 import { Button } from './Button';
 
 /** Shows a readable message instead of a blank widget when rendering crashes. */

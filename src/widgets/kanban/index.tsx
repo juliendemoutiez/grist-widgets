@@ -1,8 +1,8 @@
 import './index.scss';
 import { useGrist } from '@lib';
-import { KanbanBoard } from './KanbanBoard/KanbanBoard';
-import { KanbanSettings } from './KanbanSettings/KanbanSettings';
-import { isValidConfig } from './validateConfig';
+import { KanbanBoard } from './board/KanbanBoard';
+import { KanbanSettings } from './config/KanbanSettings';
+import { isValidConfig } from './config/validateConfig';
 
 export function KanbanWidget() {
   const { widgetOptions, optionsLoaded, isConfiguringWidget, setIsConfiguringWidget } = useGrist();

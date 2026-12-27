@@ -1,6 +1,6 @@
 import { WidgetSettings } from '@lib';
-import type { KanbanConfig } from '../types';
-import { validateConfig } from '../validateConfig';
+import type { KanbanConfig } from './types';
+import { validateConfig } from './validateConfig';
 
 const PLACEHOLDER: KanbanConfig = {
   statuses: ['Statut A', 'Statut B'],

@@ -32,6 +32,7 @@ export { Icon } from './ui/Icon';
 export type { IconProps } from './ui/Icon';
 export { resolveIcon } from './ui/icon-registry';
 export { Menu, MenuItem, MenuCheckItem } from './ui/Menu';
+export { Popover } from './ui/Popover';
 export { Tooltip, TooltipProvider } from './ui/Tooltip';
 export { Avatar } from './ui/Avatar';
 export { ErrorBoundary } from './ui/ErrorBoundary';
