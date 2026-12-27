@@ -7,9 +7,13 @@ export {
   gristTsToDate, formatDateTime, formatDate, formatCellValue, isBeforeToday, toDateTimeLocal, fromDateTimeLocal,
   parseHyperlink, getHyperlinkDisplay, applyTransform,
 } from './utils/grist';
+export { placeBefore } from './utils/list';
+export { run } from './utils/run';
+export { parseSubtasks } from './utils/subtasks';
+export type { Subtask } from './utils/subtasks';
 
 // Hooks
-export { useColumnMeta } from './hooks/useColumnMeta';
+export { useColumnMeta, fetchColumnMeta } from './hooks/useColumnMeta';
 export type { ColumnMeta } from './hooks/useColumnMeta';
 export { useReadOnlyFields } from './hooks/useReadOnlyFields';
 export { useRelativeDate } from './hooks/useRelativeDate';
@@ -27,7 +31,7 @@ export { WidgetSettings } from './components/WidgetSettings/WidgetSettings';
 export { Icon } from './ui/Icon';
 export type { IconProps } from './ui/Icon';
 export { resolveIcon } from './ui/icon-registry';
-export { Menu, MenuItem } from './ui/Menu';
+export { Menu, MenuItem, MenuCheckItem } from './ui/Menu';
 export { Tooltip, TooltipProvider } from './ui/Tooltip';
 export { Avatar } from './ui/Avatar';
 export { ErrorBoundary } from './ui/ErrorBoundary';

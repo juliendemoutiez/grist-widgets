@@ -1,7 +1,7 @@
 import './notes.scss';
 import React, { useMemo, useEffect, useRef, useCallback, useState } from 'react';
 import type { RowRecord } from 'grist-plugin-api';
-import { gristTsToDate, Icon, Tooltip, useGrist } from '@lib';
+import { gristTsToDate, Icon, run, Tooltip, useGrist } from '@lib';
 import {
   TITLE_COL, CONTENT_COL, ICON_COL, TYPE_COL, STATUS_COL, CREATED_COL, IS_EXPANDED_COL,
   T_NOTE, S_ARCHIVED, S_DELETED, itemIcon,
@@ -40,11 +40,6 @@ function formatDay(value: unknown): string {
   if (d.toDateString() === now.toDateString()) return "Aujourd'hui";
   if (d.toDateString() === yesterday.toDateString()) return 'Hier';
   return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
-}
-
-/** Run an action from an event handler. GristProvider has already reported a failed write. */
-function run(action: Promise<unknown>) {
-  action.catch(() => {});
 }
 
 // ─── Main widget ──────────────────────────────────────────────────────────────

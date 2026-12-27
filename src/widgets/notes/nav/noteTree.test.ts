@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { RowRecord } from 'grist-plugin-api';
 import {
-  buildChildrenMap, collectSubtree, getArchivedRoots, getRoots, getTreeChildren, isSelfOrDescendant, nextOrder, placeBefore,
+  buildChildrenMap, collectSubtree, getArchivedRoots, getRoots, getTreeChildren, isSelfOrDescendant, nextOrder,
 } from './noteTree';
 
 const note = (id: number, Parent = 0, Status = 'active', Order = id * 10, Type = 'note'): RowRecord =>
@@ -51,12 +51,6 @@ describe('isSelfOrDescendant', () => {
 
 describe('ordering', () => {
   const list = [note(1), note(2), note(3)];
-
-  it('places a note before another, last, or from another list', () => {
-    expect(placeBefore(list, 3, 1)).toEqual([3, 1, 2]);
-    expect(placeBefore(list, 1, null)).toEqual([2, 3, 1]);
-    expect(placeBefore(list, 9, 2)).toEqual([1, 9, 2, 3]);
-  });
 
   it('gives the order following the siblings', () => {
     expect(nextOrder(list)).toBe(40);

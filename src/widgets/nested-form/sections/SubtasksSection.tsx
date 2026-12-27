@@ -1,17 +1,8 @@
 import './SubtasksSection.scss';
 import { useState, useEffect, useRef } from 'react';
 import type React from 'react';
-import { Icon } from '@lib';
-
-interface Subtask { text: string; done: boolean; }
-
-function parse(raw: unknown): Subtask[] {
-  try {
-    const parsed = JSON.parse(typeof raw === 'string' ? raw : '[]');
-    if (Array.isArray(parsed)) return parsed;
-  } catch {}
-  return [];
-}
+import { Icon, parseSubtasks } from '@lib';
+import type { Subtask } from '@lib';
 
 interface SubtasksSectionProps {
   /** JSON-encoded list of subtasks. */
@@ -23,7 +14,7 @@ interface SubtasksSectionProps {
 }
 
 export function SubtasksSection({ value, onChange, title = 'Sous-tâches', icon = 'checklist', readOnly }: SubtasksSectionProps) {
-  const subtasks = parse(value);
+  const subtasks = parseSubtasks(value);
   const [newText, setNewText] = useState('');
   const [editingIdx, setEditingIdx] = useState<number | null>(null);
   const [editValue, setEditValue] = useState('');

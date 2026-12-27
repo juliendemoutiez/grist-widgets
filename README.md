@@ -63,18 +63,20 @@ pages/                  une page HTML par widget
 src/
   lib/
     contexts/           GristProvider / useGrist ; NavigationProvider (écrans imbriqués)
-    utils/grist.ts      helpers d'encodage Grist (RefList, ChoiceList, dates, hyperliens)
+    utils/              encodage Grist (RefList, ChoiceList, dates, hyperliens), ordre des listes, sous-tâches
     hooks/              useColumnMeta, useReadOnlyFields, useRelativeDate
     components/         PickerSelect, DatePickerSelect, MarkdownEditor, WidgetSettings
     ui/                 primitives sans dépendance (Menu, Tooltip, Avatar, Button)
     types.ts            types de navigation entre écrans
-    index.ts            barrel exporté sous l'alias @lib
+    index.ts            barrel exporté sous l'alias @lib (@lib/… vise un fichier précis, pour la logique testée sans React)
   styles/
     tokens.css          variables de design (couleurs, rayons, ombres, police)
     globals.scss        base html/body + police Material Icons
     reset.scss          reset CSS
   widgets/
-    notes/  todo/       un dossier par widget (composants + SCSS + main.tsx)
+    notes/              nav/ (arborescence), editor/, hooks/
+    todo/               tasks/ (filtres, tri, échéances), list/, nav/, header/,
+                        hooks/ (chargement, écritures, glisser-déposer)
     nested-form/        config/ (types, validation), record/ (chargement, enregistrement),
                         screen/, fields/ (un composant par type de colonne), sections/
     kanban/

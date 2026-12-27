@@ -72,25 +72,29 @@ async function readFromMirror(fetchTable: FetchTable, tableId: string) {
 }
 
 /**
- * Column metadata of a table, keyed by column id. null while it loads, and an empty map when
- * neither Grist's metadata nor the mirror table can be read.
+ * Column metadata of a table, keyed by column id. Empty when neither Grist's metadata nor the
+ * mirror table can be read.
  */
+export function fetchColumnMeta(fetchTable: FetchTable, tableId: string): Promise<Record<string, ColumnMeta>> {
+  return readFromGrist(fetchTable, tableId)
+    .catch((err) => {
+      console.warn('[useColumnMeta] Metadata tables unavailable, reading the mirror:', err);
+      return readFromMirror(fetchTable, tableId);
+    })
+    .catch((err): Record<string, ColumnMeta> => {
+      console.warn(`[useColumnMeta] ${FALLBACK_TABLE} unavailable too:`, err);
+      return {};
+    });
+}
+
+/** Column metadata of a table, null while it loads. See fetchColumnMeta. */
 export function useColumnMeta(tableId: string): Record<string, ColumnMeta> | null {
   const { fetchTable } = useGrist();
   const [metaMap, setMetaMap] = useState<Record<string, ColumnMeta> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
-    readFromGrist(fetchTable, tableId)
-      .catch((err) => {
-        console.warn('[useColumnMeta] Metadata tables unavailable, reading the mirror:', err);
-        return readFromMirror(fetchTable, tableId);
-      })
-      .catch((err): Record<string, ColumnMeta> => {
-        console.warn(`[useColumnMeta] ${FALLBACK_TABLE} unavailable too:`, err);
-        return {};
-      })
-      .then((map) => { if (!cancelled) setMetaMap(map); });
+    fetchColumnMeta(fetchTable, tableId).then((map) => { if (!cancelled) setMetaMap(map); });
     return () => { cancelled = true; };
   }, [fetchTable, tableId]);
 

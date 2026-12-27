@@ -85,11 +85,3 @@ export function isSelfOrDescendant(map: ChildrenMap, ancestorId: number, id: num
 export function nextOrder(siblings: RowRecord[]): number {
   return Math.max(0, ...siblings.map(orderOf)) + 10;
 }
-
-/** Ids of a list once `id` is placed before `beforeId`, or last when null. `id` may come from another list. */
-export function placeBefore(list: RowRecord[], id: number, beforeId: number | null): number[] {
-  const ids = list.map((r) => r.id).filter((i) => i !== id);
-  const at = beforeId === null ? -1 : ids.indexOf(beforeId);
-  ids.splice(at === -1 ? ids.length : at, 0, id);
-  return ids;
-}

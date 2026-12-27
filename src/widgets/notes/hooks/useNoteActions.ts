@@ -1,10 +1,10 @@
 import type { RowRecord } from 'grist-plugin-api';
-import { useGrist } from '@lib';
+import { placeBefore, useGrist } from '@lib';
 import {
   CONTENT_COL, DEFAULT_ICON, ICON_COL, ORDER_COL, PARENT_COL, S_ACTIVE, S_DELETED, STATUS_COL,
   T_DAILY, T_NOTE, TITLE_COL, TYPE_COL,
 } from '../constants';
-import { collectSubtree, nextOrder, placeBefore } from '../nav/noteTree';
+import { collectSubtree, nextOrder } from '../nav/noteTree';
 import type { ChildrenMap } from '../nav/noteTree';
 
 function todayTitle(): string {

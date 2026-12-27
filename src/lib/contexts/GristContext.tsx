@@ -67,6 +67,8 @@ interface GristContextValue {
    * Use this when onRecord/allRecords may be missing hidden columns.
    */
   fetchCurrentTable: () => Promise<RowRecord[]>;
+  /** Id of the widget's linked table. */
+  getLinkedTableId: () => Promise<string>;
   /** Upload files to the document's attachments, returns their ids (to store in an Attachments cell). */
   uploadAttachments: (files: File[]) => Promise<number[]>;
   /** Fetch file name and size of attachments, keyed by id. Unknown ids are left out. */
@@ -266,10 +268,15 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
     await grist.setOptions(opts);
   }), [guardWrite]);
 
-  const fetchCurrentTable = useCallback(async (): Promise<RowRecord[]> => {
+  const getLinkedTableId = useCallback(async () => {
     if (!grist) throw new Error('Grist API not available');
     const table = await grist.getTable();
-    const tableId = await table.getTableId();
+    return table.getTableId();
+  }, []);
+
+  const fetchCurrentTable = useCallback(async (): Promise<RowRecord[]> => {
+    if (!grist) throw new Error('Grist API not available');
+    const tableId = await getLinkedTableId();
     const fetched = await grist.docApi.fetchTable(tableId);
     const ids = fetched.id as number[];
     return ids.map((id, i) => {
@@ -279,7 +286,7 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
       }
       return row;
     });
-  }, []);
+  }, [getLinkedTableId]);
 
   // Attachments go through the document REST API, which needs an access token.
   // Tokens are short-lived: reuse one until shortly before it expires.
@@ -334,12 +341,12 @@ export function GristProvider({ children, allowSelectBy }: { children: ReactNode
     isConfiguringWidget, setIsConfiguringWidget,
     updateCurrentRecord, updateLinkedRecord, updateLinkedRecords, createLinkedRecord, deleteLinkedRecord,
     fetchTable, fetchLinkedRow, createRecord, updateRecord, deleteRecord, updateColumnWidgetOptions,
-    setCursorPos, setSelectedRows, fetchCurrentTable,
+    setCursorPos, setSelectedRows, fetchCurrentTable, getLinkedTableId,
     uploadAttachments, fetchAttachmentsMeta, getAttachmentUrl,
   }), [record, allRecords, isReady, dataVersion, widgetOptions, optionsLoaded, saveWidgetOptions,
     isConfiguringWidget, updateCurrentRecord, updateLinkedRecord, updateLinkedRecords, createLinkedRecord,
     deleteLinkedRecord, fetchTable, fetchLinkedRow, createRecord, updateRecord, deleteRecord,
-    updateColumnWidgetOptions, setCursorPos, setSelectedRows, fetchCurrentTable,
+    updateColumnWidgetOptions, setCursorPos, setSelectedRows, fetchCurrentTable, getLinkedTableId,
     uploadAttachments, fetchAttachmentsMeta, getAttachmentUrl]);
 
   return (

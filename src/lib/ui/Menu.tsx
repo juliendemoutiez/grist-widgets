@@ -59,3 +59,31 @@ export function MenuItem({ children, onSelect, icon, danger }: MenuItemProps) {
     </RadixMenu.Item>
   );
 }
+
+interface MenuCheckItemProps {
+  children: ReactNode;
+  checked: boolean;
+  onSelect: () => void;
+  icon?: string;
+  /** 'check' marks the current choice and closes the menu; 'switch' is an on/off setting and leaves it open. */
+  variant?: 'check' | 'switch';
+}
+
+export function MenuCheckItem({ children, checked, onSelect, icon, variant = 'check' }: MenuCheckItemProps) {
+  return (
+    <RadixMenu.CheckboxItem
+      className="ui-menu__item"
+      checked={checked}
+      onSelect={(e) => {
+        if (variant === 'switch') e.preventDefault();
+        onSelect();
+      }}
+    >
+      {icon && <Icon name={icon} />}
+      {children}
+      {variant === 'switch'
+        ? <span className="ui-menu__switch" aria-hidden="true" />
+        : checked && <Icon name="check" className="ui-menu__check" />}
+    </RadixMenu.CheckboxItem>
+  );
+}
